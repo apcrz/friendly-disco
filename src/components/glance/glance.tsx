@@ -1,15 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import { BellRing, Music, WifiOff } from "lucide-react";
 
 import { useMetrics } from "@/hooks/use-metrics";
-import {
-  formatBps,
-  formatPct,
-  formatRelative,
-  severityFor,
-} from "@/lib/metrics/format";
+import { formatTrackTime, useTrackPosition } from "@/hooks/use-track-position";
+import { formatBps, formatPct, formatRelative } from "@/lib/metrics/format";
+import { groupNotifications } from "@/lib/metrics/group-notifications";
 import type { Sample } from "@/lib/metrics/types";
+import { Clock } from "@/components/glance/clock";
 import { Sparkline } from "@/components/glance/sparkline";
 import { useLatestArrival } from "@/components/glance/use-latest-arrival";
 import {
@@ -17,71 +16,43 @@ import {
   useWakeLock,
 } from "@/components/glance/use-screen-care";
 
-const SEVERITY_COLOR = {
-  normal: "var(--foreground)",
-  warning: "var(--status-warning)",
-  critical: "var(--status-critical)",
-} as const;
-
 function sumNet(s: Sample, field: "rx" | "tx"): number {
   return s.net.reduce((acc, n) => acc + (n[field] ?? 0), 0);
 }
 
-/** Métrica grande: o par que se lê de um metro de distância. */
-function Hero({
-  label,
-  value,
-  sub,
-  values,
-  max,
-  severity,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  values: (number | null)[];
-  max?: number;
-  severity: "normal" | "warning" | "critical";
-}) {
+function Label({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <p
-        className="tracking-wide text-neutral-500 uppercase"
-        style={{ fontSize: "var(--g-label)" }}
-      >
-        {label}
-      </p>
-      <p
-        className="leading-[0.95] font-semibold tracking-tight"
-        style={{ fontSize: "var(--g-hero)", color: SEVERITY_COLOR[severity] }}
-      >
-        {value}
-      </p>
-      <div className="mt-2">
-        <Sparkline values={values} max={max} />
-      </div>
-      <p
-        className="mt-1 text-neutral-500 tabular-nums"
-        style={{ fontSize: "var(--g-label)" }}
-      >
-        {sub}
-      </p>
-    </div>
+    <p
+      className="flex items-center gap-1.5 tracking-wide text-neutral-500 uppercase"
+      style={{ fontSize: "var(--g-label)" }}
+    >
+      {children}
+    </p>
   );
 }
 
-/** Métrica secundária: número e linha, sem peso visual. */
-function Minor({
+/**
+ * Métrica em modo pano de fundo.
+ *
+ * Era o elemento maior da tela, o que estava invertido: num painel para saber
+ * "o que está rolando", `CPU 8%` é o dado menos acionável que existe. Continua
+ * presente, sem disputar a atenção.
+ */
+function Metric({
   label,
   value,
   values,
+  max,
+  warn,
 }: {
   label: string;
   value: string;
   values: (number | null)[];
+  max?: number;
+  warn?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div className="min-w-0 flex-1">
       <div className="flex items-baseline justify-between gap-2">
         <span
           className="tracking-wide text-neutral-500 uppercase"
@@ -89,17 +60,18 @@ function Minor({
         >
           {label}
         </span>
-        {/* whitespace-nowrap: "157 KB/s" quebrava em duas linhas na coluna
-            estreita do modo retrato. */}
         <span
           className="font-medium whitespace-nowrap tabular-nums"
-          style={{ fontSize: "var(--g-body)" }}
+          style={{
+            fontSize: "var(--g-title)",
+            color: warn ? "var(--status-warning)" : undefined,
+          }}
         >
           {value}
         </span>
       </div>
       <div className="mt-1">
-        <Sparkline values={values} height="var(--g-spark-sm)" />
+        <Sparkline values={values} max={max} height="var(--g-spark-sm)" />
       </div>
     </div>
   );
@@ -118,6 +90,11 @@ export function Glance() {
   const shift = useBurnInShift();
   const wakeLock = useWakeLock();
 
+  const groups = useMemo(
+    () => groupNotifications(notifications).slice(0, 12),
+    [notifications],
+  );
+
   const memPct =
     latest && latest.mem.usedMB != null
       ? (latest.mem.usedMB / latest.mem.totalMB) * 100
@@ -133,10 +110,7 @@ export function Glance() {
   const netSeries = history.map((s) => sumNet(s, "rx") + sumNet(s, "tx"));
 
   const media = latest?.media ?? null;
-  // Manda mais do que cabe deitado e deixa o container recortar: em pé sobra
-  // altura para umas oito, deitado só entram três. Assim o mesmo componente
-  // preenche as duas orientações sem medir nada.
-  const recent = notifications.slice(0, 10);
+  const position = useTrackPosition(media);
   const offline = status !== "live" || stale;
 
   return (
@@ -147,102 +121,110 @@ export function Glance() {
       className="flex h-full w-full flex-col overflow-hidden bg-black p-4 text-white transition-transform duration-1000"
       style={shift}
     >
-      <header
-        className="flex shrink-0 items-center justify-between gap-3 text-neutral-500"
-        style={{ fontSize: "var(--g-label)" }}
-      >
-        <span className="truncate tracking-wide uppercase">
-          {info?.hostname ?? "—"}
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5">
+      <header className="flex shrink-0 items-start justify-between gap-4">
+        <Clock />
+        <div
+          className="flex shrink-0 items-center gap-1.5 text-neutral-500"
+          style={{ fontSize: "var(--g-label)" }}
+        >
           {offline ? (
             <>
-              <WifiOff className="size-3" />
+              <WifiOff className="size-[1em]" />
               {stale && status === "live" ? "sem dados" : "reconectando"}
             </>
           ) : (
             <>
+              <span className="truncate">{info?.hostname ?? "—"}</span>
               <span
-                className="size-1.5 rounded-full"
+                className="size-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: "var(--status-good)" }}
               />
-              ao vivo
             </>
           )}
-        </span>
+        </div>
       </header>
 
-      {/* Em pé empilha, deitado divide em duas colunas. Não é a mesma tela
-          espremida: na vertical não há largura para números grandes lado a
-          lado com um feed de texto. */}
+      {/* Em pé empilha, deitado divide em duas colunas. O feed fica com a
+          coluna maior: é o conteúdo, não o enfeite. */}
       <div
-        className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden pt-2 landscape:grid-cols-[1.15fr_1fr] landscape:grid-rows-1"
+        className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden pt-3 landscape:grid-cols-[1.45fr_1fr] landscape:grid-rows-1"
         style={{ gap: "var(--g-gap)" }}
       >
         {/* min-h-0 é obrigatório: item de grid nasce com min-height:auto e se
-            recusa a encolher abaixo do próprio conteúdo, estourando a célula
-            em vez de deixar o gráfico ceder espaço. */}
-        <div
-          className="flex min-h-0 min-w-0 flex-col landscape:justify-center"
-          style={{ gap: "var(--g-gap)" }}
-        >
-          <div className="flex min-h-0 gap-5">
-            <Hero
-              label="CPU"
-              value={formatPct(latest?.cpu.total)}
-              sub={
-                latest?.cpu.freq
-                  ? `${(latest.cpu.freq / 1000).toFixed(1)} GHz`
-                  : "—"
-              }
-              values={cpuSeries}
-              max={100}
-              severity={severityFor(latest?.cpu.total)}
-            />
-            <Hero
-              label="RAM"
-              value={formatPct(memPct)}
-              sub={
-                latest?.mem.availMB != null
-                  ? `${(latest.mem.availMB / 1024).toFixed(1)} GB livres`
-                  : "—"
-              }
-              values={memSeries}
-              max={100}
-              severity={severityFor(memPct)}
-            />
-          </div>
-
-          <div className="flex shrink-0 gap-5">
-            <Minor
-              label="Disco"
-              value={formatBps(
-                (latest?.disk.readBps ?? 0) + (latest?.disk.writeBps ?? 0),
-              )}
-              values={diskSeries}
-            />
-            <Minor
-              label="Rede"
-              value={formatBps(latest ? sumNet(latest, "rx") : null)}
-              values={netSeries}
-            />
-          </div>
+            recusa a encolher abaixo do próprio conteúdo, estourando a célula. */}
+        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+          <Label>
+            <BellRing className="size-[1em]" />
+            Notificações
+          </Label>
+          <ul
+            className="mt-2 flex min-h-0 flex-col overflow-hidden"
+            // O corte é por desenho — mandamos mais itens do que cabem para
+            // preencher qualquer altura. O esmaecimento na base faz isso ler
+            // como "tem mais abaixo" em vez de texto decepado.
+            data-clip-ok
+            style={{
+              gap: "var(--g-gap)",
+              maskImage:
+                "linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent)",
+            }}
+          >
+            {groups.length === 0 ? (
+              <li
+                className="text-neutral-600"
+                style={{ fontSize: "var(--g-body)" }}
+              >
+                nenhuma ainda
+              </li>
+            ) : (
+              groups.map((g) => (
+                <li key={g.id} className="min-w-0 shrink-0">
+                  <p
+                    className="flex items-center gap-2 text-neutral-500"
+                    style={{ fontSize: "var(--g-label)" }}
+                  >
+                    <span className="truncate">
+                      {g.app} · {formatRelative(g.at)}
+                    </span>
+                    {g.count > 1 ? (
+                      <span className="shrink-0 rounded-full bg-neutral-800 px-1.5 text-neutral-300 tabular-nums">
+                        {g.count}
+                      </span>
+                    ) : null}
+                  </p>
+                  {g.title ? (
+                    <p
+                      className="truncate text-neutral-100"
+                      style={{ fontSize: "var(--g-title)" }}
+                    >
+                      {g.title}
+                    </p>
+                  ) : null}
+                  {g.body ? (
+                    <p
+                      className="truncate text-neutral-500"
+                      style={{ fontSize: "var(--g-body)" }}
+                    >
+                      {g.body}
+                    </p>
+                  ) : null}
+                </li>
+              ))
+            )}
+          </ul>
         </div>
 
         <div
-          className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+          className="flex min-h-0 min-w-0 flex-col justify-between overflow-hidden"
           style={{ gap: "var(--g-gap)" }}
         >
           <div className="min-w-0 shrink-0">
-            <p
-              className="flex items-center gap-1.5 tracking-wide text-neutral-500 uppercase"
-              style={{ fontSize: "var(--g-label)" }}
-            >
+            <Label>
               <Music className="size-[1em]" />
               Tocando
-            </p>
+            </Label>
             {media ? (
-              <div className="mt-1 min-w-0">
+              <div className="mt-1.5 min-w-0">
                 <p
                   className="truncate font-medium"
                   style={{ fontSize: "var(--g-title)" }}
@@ -255,10 +237,30 @@ export function Glance() {
                 >
                   {media.artist}
                 </p>
+                {media.durationSec > 0 ? (
+                  <div className="mt-2">
+                    <div className="h-0.5 overflow-hidden rounded-full bg-neutral-800">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.min(100, (position / media.durationSec) * 100)}%`,
+                          backgroundColor: "var(--chart-1)",
+                        }}
+                      />
+                    </div>
+                    <div
+                      className="mt-1 flex justify-between text-neutral-500 tabular-nums"
+                      style={{ fontSize: "var(--g-label)" }}
+                    >
+                      <span>{formatTrackTime(position)}</span>
+                      <span>{formatTrackTime(media.durationSec)}</span>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <p
-                className="mt-1 text-neutral-600"
+                className="mt-1.5 text-neutral-600"
                 style={{ fontSize: "var(--g-body)" }}
               >
                 nada tocando
@@ -266,70 +268,44 @@ export function Glance() {
             )}
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <p
-              className="flex shrink-0 items-center gap-1.5 tracking-wide text-neutral-500 uppercase"
-              style={{ fontSize: "var(--g-label)" }}
-            >
-              <BellRing className="size-[1em]" />
-              Notificações
-            </p>
-            <ul
-              className="mt-1.5 flex min-h-0 flex-col overflow-hidden"
-              // O corte é por desenho — mandamos mais itens do que cabem para
-              // preencher qualquer altura. O esmaecimento na base faz isso ler
-              // como "tem mais abaixo" em vez de texto decepado.
-              data-clip-ok
-              style={{
-                gap: "var(--g-gap)",
-                maskImage:
-                  "linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent)",
-              }}
-            >
-              {recent.length === 0 ? (
-                <li
-                  className="text-neutral-600"
-                  style={{ fontSize: "var(--g-body)" }}
-                >
-                  nenhuma ainda
-                </li>
-              ) : (
-                recent.map((n) => (
-                  <li key={n.id} className="min-w-0 shrink-0">
-                    <p
-                      className="truncate text-neutral-500"
-                      style={{ fontSize: "var(--g-label)" }}
-                    >
-                      {n.app} · {formatRelative(n.at)}
-                    </p>
-                    {n.title ? (
-                      <p
-                        className="truncate text-neutral-200"
-                        style={{ fontSize: "var(--g-title)" }}
-                      >
-                        {n.title}
-                      </p>
-                    ) : null}
-                    {n.body ? (
-                      <p
-                        className="truncate text-neutral-500"
-                        style={{ fontSize: "var(--g-body)" }}
-                      >
-                        {n.body}
-                      </p>
-                    ) : null}
-                  </li>
-                ))
-              )}
-            </ul>
+          <div className="shrink-0" style={{ marginTop: "var(--g-gap)" }}>
+            <div className="flex gap-4">
+              <Metric
+                label="CPU"
+                value={formatPct(latest?.cpu.total)}
+                values={cpuSeries}
+                max={100}
+                warn={(latest?.cpu.total ?? 0) >= 90}
+              />
+              <Metric
+                label="RAM"
+                value={formatPct(memPct)}
+                values={memSeries}
+                max={100}
+                warn={(memPct ?? 0) >= 90}
+              />
+            </div>
+            <div className="mt-2 flex gap-4">
+              <Metric
+                label="Disco"
+                value={formatBps(
+                  (latest?.disk.readBps ?? 0) + (latest?.disk.writeBps ?? 0),
+                )}
+                values={diskSeries}
+              />
+              <Metric
+                label="Rede"
+                value={formatBps(latest ? sumNet(latest, "rx") : null)}
+                values={netSeries}
+              />
+            </div>
+            {wakeLock === "insecure" ? (
+              <p className="mt-2 text-[10px] leading-tight text-neutral-600">
+                Ajuste o tempo de tela no aparelho — manter acesa pelo navegador
+                exige HTTPS.
+              </p>
+            ) : null}
           </div>
-
-          {wakeLock === "insecure" ? (
-            <p className="shrink-0 text-[10px] leading-tight text-neutral-600">
-              Ajuste o tempo de tela no aparelho — manter acesa pelo navegador
-              exige HTTPS.
-            </p>
-          ) : null}
         </div>
       </div>
 

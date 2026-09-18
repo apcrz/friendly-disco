@@ -1,42 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Music, Pause, Play } from "lucide-react";
 
+import { formatTrackTime, useTrackPosition } from "@/hooks/use-track-position";
 import type { NowPlaying as NowPlayingData } from "@/lib/metrics/types";
 
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-/**
- * O SMTC só reporta a posição quando ela muda — pular, pausar, trocar de faixa.
- * Entre esses eventos o relógio é interpolado localmente, senão a barra andaria
- * aos trancos de um segundo.
- */
-function useInterpolatedPosition(media: NowPlayingData | null): number {
-  const [now, setNow] = useState(() => Date.now());
-
-  const playing = media?.status === "Playing";
-
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
-  }, [playing]);
-
-  if (!media) return 0;
-  if (!playing) return media.positionSec;
-
-  const drift = (now - new Date(media.updatedAt).getTime()) / 1000;
-  return Math.min(media.durationSec, media.positionSec + Math.max(0, drift));
-}
-
 export function NowPlaying({ media }: { media: NowPlayingData | null }) {
-  const position = useInterpolatedPosition(media);
+  const position = useTrackPosition(media);
 
   if (!media) {
     return (
@@ -96,12 +66,12 @@ export function NowPlaying({ media }: { media: NowPlayingData | null }) {
             />
           </div>
           <div className="mt-1.5 flex justify-between text-xs text-muted-foreground tabular-nums">
-            <span>{formatTime(position)}</span>
+            <span>{formatTrackTime(position)}</span>
             <span>
               {media.app ?? "—"}
               {!playing ? " · pausado" : ""}
             </span>
-            <span>{formatTime(media.durationSec)}</span>
+            <span>{formatTrackTime(media.durationSec)}</span>
           </div>
         </div>
       ) : null}
