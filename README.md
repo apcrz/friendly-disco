@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Notify
 
-## Getting Started
+App Next.js com a stack já montada e validada.
 
-First, run the development server:
+## Stack
+
+| Camada       | Escolha                                            |
+| ------------ | -------------------------------------------------- |
+| Framework    | Next.js 16 (App Router, Turbopack, RSC)            |
+| Linguagem    | TypeScript 5                                       |
+| Estilo       | Tailwind CSS 4 (tokens em `@theme`, sem config JS) |
+| Componentes  | shadcn/ui — preset `radix-nova`, ícones Lucide     |
+| Tema         | next-themes (claro / escuro / sistema)             |
+| Formulários  | React Hook Form + Zod + `@hookform/resolvers`      |
+| Dados        | TanStack Query 5                                   |
+| Toasts       | Sonner                                             |
+| Gráficos     | Recharts (via `components/ui/chart`)               |
+| Lint/Format  | ESLint (`eslint-config-next`) + Prettier           |
+
+## Comandos
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm dev           # servidor de desenvolvimento
+pnpm build         # build de produção
+pnpm start         # serve o build
+pnpm lint          # ESLint
+pnpm typecheck     # tsc --noEmit
+pnpm format        # Prettier --write
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Estrutura
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+src/
+  app/
+    layout.tsx          # fontes, metadata, Providers, Toaster
+    page.tsx            # landing de exemplo
+    globals.css         # tokens de tema (light/dark)
+  components/
+    providers.tsx       # QueryClient + ThemeProvider + TooltipProvider
+    theme-toggle.tsx    # seletor de tema
+    subscribe-form.tsx  # exemplo RHF + Zod + Sonner
+    ui/                 # componentes shadcn (seu código, edite à vontade)
+  hooks/
+    use-mobile.ts
+  lib/
+    utils.ts            # cn()
+    validations.ts      # schemas Zod
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Adicionar componentes
 
-## Learn More
+O registry agora exige namespace:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+pnpm dlx shadcn@latest add "@shadcn/calendar" "@shadcn/carousel"
+pnpm dlx shadcn@latest search "@shadcn" -l 200   # listar tudo
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Notas
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `form.tsx` não existe mais neste preset — o padrão atual é `field.tsx` + `register()` do React Hook Form. Veja [subscribe-form.tsx](src/components/subscribe-form.tsx).
+- `lucide-react` v1 removeu ícones de marca (GitHub, Twitter etc.).
+- Cores e raio ficam em `src/app/globals.css`, nos blocos `:root` e `.dark`.
