@@ -1,7 +1,16 @@
 "use client";
 
 import { useMemo } from "react";
-import { Activity, AlertTriangle, BatteryCharging, Cpu } from "lucide-react";
+import Link from "next/link";
+import {
+  Activity,
+  AlertTriangle,
+  BatteryCharging,
+  Cpu,
+  Smartphone,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 import { useMetrics } from "@/hooks/use-metrics";
 import { hasTopProcs, type Sample } from "@/lib/metrics/types";
@@ -150,6 +159,11 @@ export function Dashboard() {
             />
             {STATUS_LABEL[status]}
           </Badge>
+          <Button variant="ghost" size="icon" asChild title="Modo celular">
+            <Link href="/glance" aria-label="Abrir modo celular">
+              <Smartphone className="size-4" />
+            </Link>
+          </Button>
           <ThemeToggle />
         </div>
       </header>

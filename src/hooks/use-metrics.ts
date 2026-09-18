@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type {
   NotificationItem,
@@ -10,6 +10,8 @@ import type {
 } from "@/lib/metrics/types";
 
 const HISTORY_SIZE = 120;
+/** Sem amostra por este tempo, a tela está mostrando passado. */
+const STALE_AFTER_MS = 6000;
 
 export type ConnectionState = "connecting" | "live" | "reconnecting";
 
@@ -19,14 +21,19 @@ export type MetricsState = {
   history: Sample[];
   latest: Sample | null;
   notifications: NotificationItem[];
+  /** Conexão viva mas sem dado novo — número velho posando de atual. */
+  stale: boolean;
   error: string | null;
 };
 
 /**
  * Assina o stream SSE de métricas.
  *
- * O EventSource já reconecta sozinho, então aqui só espelhamos esse estado na
- * UI — sem lógica de retry própria competindo com a do navegador.
+ * O EventSource reconecta sozinho, então não há retry próprio competindo com o
+ * do navegador. O que ele não cobre é celular: depois que a tela apaga e o
+ * Wi-Fi dorme, a conexão pode ficar de pé mas morta — parece conectada e nunca
+ * entrega nada. Daí a reconexão forçada ao voltar para a aba e o sinalizador
+ * de dado parado.
  */
 export function useMetrics(): MetricsState {
   const [status, setStatus] = useState<ConnectionState>("connecting");
@@ -34,10 +41,25 @@ export function useMetrics(): MetricsState {
   const [history, setHistory] = useState<Sample[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [generation, setGeneration] = useState(0);
+
   const everConnected = useRef(false);
+  // Semeado no efeito, não aqui: `Date.now()` durante a renderização é impuro
+  // e daria um valor diferente a cada re-render.
+  const lastSampleAt = useRef<number>(0);
+
+  const reconnect = useCallback(() => setGeneration((g) => g + 1), []);
 
   useEffect(() => {
+    // Conta o silêncio a partir da conexão, não do carregamento do módulo.
+    lastSampleAt.current = Date.now();
     const source = new EventSource("/api/metrics/stream");
+
+    const markFresh = () => {
+      lastSampleAt.current = Date.now();
+      setStale(false);
+    };
 
     source.addEventListener("snapshot", (event) => {
       const snapshot = JSON.parse((event as MessageEvent).data) as Snapshot;
@@ -47,6 +69,7 @@ export function useMetrics(): MetricsState {
       setError(snapshot.error);
       setStatus("live");
       everConnected.current = true;
+      markFresh();
     });
 
     source.addEventListener("notifications", (event) => {
@@ -61,6 +84,7 @@ export function useMetrics(): MetricsState {
       const sample = JSON.parse((event as MessageEvent).data) as Sample;
       setStatus("live");
       setError(null);
+      markFresh();
       setHistory((prev) => {
         const next = [...prev, sample];
         return next.length > HISTORY_SIZE
@@ -74,7 +98,38 @@ export function useMetrics(): MetricsState {
     };
 
     return () => source.close();
-  }, []);
+  }, [generation]);
+
+  // Vigia o silêncio: uma conexão "aberta" que parou de entregar é pior que
+  // uma caída, porque a tela continua mostrando o último número como se fosse
+  // agora.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const quietFor = Date.now() - lastSampleAt.current;
+      if (quietFor > STALE_AFTER_MS) {
+        setStale(true);
+        // Uma janela bem maior que o intervalo evita reconectar por um soluço
+        // de rede; aqui já é fatalmente uma conexão zumbi.
+        if (quietFor > STALE_AFTER_MS * 4) reconnect();
+      }
+    }, 2000);
+    return () => clearInterval(id);
+  }, [reconnect]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      // Voltar do sono é o caso clássico do socket zumbi: reconecta sem
+      // esperar o vigia perceber.
+      if (Date.now() - lastSampleAt.current > STALE_AFTER_MS) reconnect();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", reconnect);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", reconnect);
+    };
+  }, [reconnect]);
 
   return {
     status,
@@ -82,6 +137,7 @@ export function useMetrics(): MetricsState {
     history,
     latest: history.at(-1) ?? null,
     notifications,
+    stale,
     error,
   };
 }

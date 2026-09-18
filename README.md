@@ -33,6 +33,49 @@ cliente e se desliga sozinho 30s depois do último sair.
 | Notificações do Centro de Ações   | `UserNotificationListener`   | 2s       |
 | Espaço em disco, bateria          | CIM (`Win32_*`)              | 15s      |
 
+## Modo celular (`/glance`)
+
+Tela separada para um aparelho deitado, apoiado e ligado o dia inteiro. Não é o
+painel de desktop espremido — o trabalho é outro: o desktop serve para
+investigar, o celular para bater o olho de longe.
+
+```bash
+pnpm build && pnpm start          # produção, não dev: HMR vaza memória em dias
+# depois, no celular:
+http://<ip-da-maquina>:3123/glance
+```
+
+O servidor já escuta em `0.0.0.0`. No iOS, "Adicionar à Tela de Início" abre sem
+a barra do navegador — que é justamente o tipo de elemento estático que marca
+painel OLED.
+
+O que essa tela faz de diferente:
+
+- **Sem Recharts.** Os sparklines são SVG inline. Carregar 458 KB de biblioteca
+  de gráfico para desenhar quatro linhas, e re-renderizar isso a 1Hz por dez
+  horas, é gasto de bateria sem contrapartida.
+- **Preto forçado, sem preenchimento de área.** Em OLED, pixel preto é pixel
+  desligado. Uma área preenchida sob um valor alto e estável seria um bloco
+  aceso permanente — muita luz, nenhuma informação a mais.
+- **O conteúdo passeia alguns pixels** a cada 90s. Imagem retida em OLED é dano
+  físico no painel, não algo que se conserte depois no software.
+- **Reconexão ao acordar.** Depois que a tela apaga e o Wi-Fi dorme, o SSE pode
+  ficar aberto e morto — parece conectado e nunca entrega nada. A tela reconecta
+  ao voltar a ficar visível e se marca como parada se o dado envelhecer, em vez
+  de exibir número velho como se fosse agora.
+- **Notificação nova toma a tela** por 30s e sai sozinha.
+
+### Manter a tela acesa
+
+A Wake Lock API só funciona em contexto seguro, e `http://192.168.x.x` não é um.
+O código usa se estiver disponível e avisa na tela quando não está. Hoje o
+caminho que funciona é ajustar o tempo de tela no próprio aparelho (iOS:
+Bloqueio Automático › Nunca). Se precisar da API, `next dev --experimental-https`
+gera certificado, ao custo de instalá-lo no celular.
+
+Um aviso que não é de software: aparelho plugado a 100% com tela acesa o dia
+inteiro esquenta e incha a bateria. Se o seu tiver limite de carga, vale ligar.
+
 ## Comandos
 
 ```bash
