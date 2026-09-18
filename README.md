@@ -49,6 +49,14 @@ O servidor já escuta em `0.0.0.0`. No iOS, "Adicionar à Tela de Início" abre 
 a barra do navegador — que é justamente o tipo de elemento estático que marca
 painel OLED.
 
+**Acesso pela rede não é só questão de firewall.** Em `next dev`, o Next
+responde **403 Unauthorized** a qualquer requisição a recurso interno
+(`/_next/*`, `/__nextjs*`) vinda de origem que não seja localhost: a página
+carrega, mas os chunks e o HMR morrem e a tela fica quebrada. Por isso o
+`allowedDevOrigins` em [next.config.ts](next.config.ts) lista as faixas
+privadas. `next start` não faz essa checagem — em produção o acesso pelo IP
+funciona sem configuração nenhuma.
+
 O que essa tela faz de diferente:
 
 - **Sem Recharts.** Os sparklines são SVG inline. Carregar 458 KB de biblioteca
