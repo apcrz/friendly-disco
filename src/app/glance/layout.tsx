@@ -30,7 +30,7 @@ export default function GlanceLayout({
   // dia inteiro, pixel preto é pixel desligado — menos calor, menos consumo e
   // menos retenção de imagem.
   return (
-    <div className="dark fixed inset-0 overflow-hidden bg-black">
+    <div className="glance dark fixed inset-0 overflow-hidden bg-black">
       {children}
     </div>
   );

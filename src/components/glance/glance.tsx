@@ -45,19 +45,27 @@ function Hero({
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <p className="text-xs tracking-wide text-neutral-500 uppercase">
+      <p
+        className="tracking-wide text-neutral-500 uppercase"
+        style={{ fontSize: "var(--g-label)" }}
+      >
         {label}
       </p>
       <p
-        className="text-[3.5rem] leading-[0.95] font-semibold tracking-tight"
-        style={{ color: SEVERITY_COLOR[severity] }}
+        className="leading-[0.95] font-semibold tracking-tight"
+        style={{ fontSize: "var(--g-hero)", color: SEVERITY_COLOR[severity] }}
       >
         {value}
       </p>
-      {/* O gráfico cresce para ocupar a sobra: sem ele a tela ficaria com um
-          vão morto no meio, que é espaço desperdiçado num painel de relance. */}
-      <Sparkline values={values} max={max} className="mt-2 min-h-0 flex-1" />
-      <p className="mt-1 text-xs text-neutral-500 tabular-nums">{sub}</p>
+      <div className="mt-2">
+        <Sparkline values={values} max={max} />
+      </div>
+      <p
+        className="mt-1 text-neutral-500 tabular-nums"
+        style={{ fontSize: "var(--g-label)" }}
+      >
+        {sub}
+      </p>
     </div>
   );
 }
@@ -75,12 +83,24 @@ function Minor({
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-xs tracking-wide text-neutral-500 uppercase">
+        <span
+          className="tracking-wide text-neutral-500 uppercase"
+          style={{ fontSize: "var(--g-label)" }}
+        >
           {label}
         </span>
-        <span className="text-base font-medium tabular-nums">{value}</span>
+        {/* whitespace-nowrap: "157 KB/s" quebrava em duas linhas na coluna
+            estreita do modo retrato. */}
+        <span
+          className="font-medium whitespace-nowrap tabular-nums"
+          style={{ fontSize: "var(--g-body)" }}
+        >
+          {value}
+        </span>
       </div>
-      <Sparkline values={values} className="mt-1 min-h-0 flex-1" />
+      <div className="mt-1">
+        <Sparkline values={values} height="var(--g-spark-sm)" />
+      </div>
     </div>
   );
 }
@@ -113,7 +133,10 @@ export function Glance() {
   const netSeries = history.map((s) => sumNet(s, "rx") + sumNet(s, "tx"));
 
   const media = latest?.media ?? null;
-  const recent = notifications.slice(0, 3);
+  // Manda mais do que cabe deitado e deixa o container recortar: em pé sobra
+  // altura para umas oito, deitado só entram três. Assim o mesmo componente
+  // preenche as duas orientações sem medir nada.
+  const recent = notifications.slice(0, 10);
   const offline = status !== "live" || stale;
 
   return (
@@ -124,7 +147,10 @@ export function Glance() {
       className="flex h-full w-full flex-col overflow-hidden bg-black p-4 text-white transition-transform duration-1000"
       style={shift}
     >
-      <header className="flex shrink-0 items-center justify-between gap-3 text-[11px] text-neutral-500">
+      <header
+        className="flex shrink-0 items-center justify-between gap-3 text-neutral-500"
+        style={{ fontSize: "var(--g-label)" }}
+      >
         <span className="truncate tracking-wide uppercase">
           {info?.hostname ?? "—"}
         </span>
@@ -146,13 +172,21 @@ export function Glance() {
         </span>
       </header>
 
-      {/* Duas colunas: números à esquerda, contexto à direita. */}
-      <div className="grid min-h-0 flex-1 grid-cols-[1.15fr_1fr] gap-4 overflow-hidden pt-2">
+      {/* Em pé empilha, deitado divide em duas colunas. Não é a mesma tela
+          espremida: na vertical não há largura para números grandes lado a
+          lado com um feed de texto. */}
+      <div
+        className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden pt-2 landscape:grid-cols-[1.15fr_1fr] landscape:grid-rows-1"
+        style={{ gap: "var(--g-gap)" }}
+      >
         {/* min-h-0 é obrigatório: item de grid nasce com min-height:auto e se
             recusa a encolher abaixo do próprio conteúdo, estourando a célula
             em vez de deixar o gráfico ceder espaço. */}
-        <div className="flex min-h-0 min-w-0 flex-col gap-3">
-          <div className="flex min-h-0 flex-1 gap-5">
+        <div
+          className="flex min-h-0 min-w-0 flex-col landscape:justify-center"
+          style={{ gap: "var(--g-gap)" }}
+        >
+          <div className="flex min-h-0 gap-5">
             <Hero
               label="CPU"
               value={formatPct(latest?.cpu.total)}
@@ -179,9 +213,7 @@ export function Glance() {
             />
           </div>
 
-          {/* Altura fixa: as métricas secundárias não disputam espaço com o
-              par principal, que é o que se lê de longe. */}
-          <div className="flex h-17 shrink-0 gap-5">
+          <div className="flex shrink-0 gap-5">
             <Minor
               label="Disco"
               value={formatBps(
@@ -197,45 +229,92 @@ export function Glance() {
           </div>
         </div>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
+        <div
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+          style={{ gap: "var(--g-gap)" }}
+        >
           <div className="min-w-0 shrink-0">
-            <p className="flex items-center gap-1.5 text-[11px] tracking-wide text-neutral-500 uppercase">
-              <Music className="size-3" />
+            <p
+              className="flex items-center gap-1.5 tracking-wide text-neutral-500 uppercase"
+              style={{ fontSize: "var(--g-label)" }}
+            >
+              <Music className="size-[1em]" />
               Tocando
             </p>
             {media ? (
               <div className="mt-1 min-w-0">
-                <p className="truncate text-sm font-medium">{media.title}</p>
-                <p className="truncate text-xs text-neutral-400">
+                <p
+                  className="truncate font-medium"
+                  style={{ fontSize: "var(--g-title)" }}
+                >
+                  {media.title}
+                </p>
+                <p
+                  className="truncate text-neutral-400"
+                  style={{ fontSize: "var(--g-body)" }}
+                >
                   {media.artist}
                 </p>
               </div>
             ) : (
-              <p className="mt-1 text-xs text-neutral-600">nada tocando</p>
+              <p
+                className="mt-1 text-neutral-600"
+                style={{ fontSize: "var(--g-body)" }}
+              >
+                nada tocando
+              </p>
             )}
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <p className="flex shrink-0 items-center gap-1.5 text-[11px] tracking-wide text-neutral-500 uppercase">
-              <BellRing className="size-3" />
+            <p
+              className="flex shrink-0 items-center gap-1.5 tracking-wide text-neutral-500 uppercase"
+              style={{ fontSize: "var(--g-label)" }}
+            >
+              <BellRing className="size-[1em]" />
               Notificações
             </p>
-            <ul className="mt-1.5 space-y-2.5">
+            <ul
+              className="mt-1.5 flex min-h-0 flex-col overflow-hidden"
+              // O corte é por desenho — mandamos mais itens do que cabem para
+              // preencher qualquer altura. O esmaecimento na base faz isso ler
+              // como "tem mais abaixo" em vez de texto decepado.
+              data-clip-ok
+              style={{
+                gap: "var(--g-gap)",
+                maskImage:
+                  "linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent)",
+              }}
+            >
               {recent.length === 0 ? (
-                <li className="text-xs text-neutral-600">nenhuma ainda</li>
+                <li
+                  className="text-neutral-600"
+                  style={{ fontSize: "var(--g-body)" }}
+                >
+                  nenhuma ainda
+                </li>
               ) : (
                 recent.map((n) => (
-                  <li key={n.id} className="min-w-0">
-                    <p className="truncate text-[11px] text-neutral-500">
+                  <li key={n.id} className="min-w-0 shrink-0">
+                    <p
+                      className="truncate text-neutral-500"
+                      style={{ fontSize: "var(--g-label)" }}
+                    >
                       {n.app} · {formatRelative(n.at)}
                     </p>
                     {n.title ? (
-                      <p className="truncate text-sm text-neutral-200">
+                      <p
+                        className="truncate text-neutral-200"
+                        style={{ fontSize: "var(--g-title)" }}
+                      >
                         {n.title}
                       </p>
                     ) : null}
                     {n.body ? (
-                      <p className="truncate text-xs text-neutral-500">
+                      <p
+                        className="truncate text-neutral-500"
+                        style={{ fontSize: "var(--g-body)" }}
+                      >
                         {n.body}
                       </p>
                     ) : null}
@@ -256,18 +335,32 @@ export function Glance() {
 
       {/* Destaque de chegada: cobre a tela por 30s e sai sozinho. */}
       {arrival ? (
-        <div className="absolute inset-0 z-10 flex animate-in flex-col justify-center gap-2 bg-black p-8 duration-300 fade-in">
-          <p className="flex items-center gap-2 text-xs tracking-wide text-neutral-500 uppercase">
-            <BellRing className="size-3.5" />
+        <div
+          className="absolute inset-0 z-10 flex animate-in flex-col justify-center bg-black p-8 duration-300 fade-in"
+          style={{ gap: "var(--g-gap)" }}
+        >
+          <p
+            className="flex items-center gap-2 tracking-wide text-neutral-500 uppercase"
+            style={{ fontSize: "var(--g-label)" }}
+          >
+            <BellRing className="size-[1em]" />
             {arrival.app}
           </p>
           {arrival.title ? (
-            <p className="text-2xl leading-tight font-semibold">
+            <p
+              className="leading-tight font-semibold"
+              // Metade do número principal: grande para ler de longe, sem um
+              // título comprido estourar a tela.
+              style={{ fontSize: "calc(var(--g-hero) * 0.5)" }}
+            >
               {arrival.title}
             </p>
           ) : null}
           {arrival.body ? (
-            <p className="line-clamp-4 text-sm text-neutral-400">
+            <p
+              className="line-clamp-4 text-neutral-400"
+              style={{ fontSize: "var(--g-body)" }}
+            >
               {arrival.body}
             </p>
           ) : null}

@@ -155,6 +155,24 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/**
+ * Escala da tela de relance.
+ *
+ * Tudo em `vmin` com piso e teto: a mesma tela precisa servir um celular de
+ * 360px lido a um metro e uma TV de 1080p lida a três. Tamanho fixo em px
+ * escolheria um dos dois e abandonaria o outro. `vmin` — e não `vw` — porque
+ * o lado menor é o que limita, seja em pé ou deitado.
+ */
+.glance {
+  --g-hero: clamp(2.25rem, 13vmin, 9rem);
+  --g-spark: clamp(1.75rem, 9vmin, 7rem);
+  --g-spark-sm: clamp(1rem, 5vmin, 4rem);
+  --g-label: clamp(0.65rem, 2.2vmin, 1.5rem);
+  --g-title: clamp(0.85rem, 3vmin, 2.25rem);
+  --g-body: clamp(0.7rem, 2.4vmin, 1.75rem);
+  --g-gap: clamp(0.5rem, 2vmin, 2rem);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

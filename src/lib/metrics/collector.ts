@@ -141,6 +141,8 @@ class MetricsCollector {
 
     if (parsed.type === "static") {
       this.staticInfo = parsed;
+      // Vai também para quem já estava conectado quando o coletor subiu.
+      this.emit({ kind: "static", info: parsed });
       return;
     }
 

@@ -120,7 +120,13 @@ export type Snapshot = {
 /** O que o servidor empurra depois do snapshot. */
 export type StreamEvent =
   | { kind: "sample"; sample: Sample }
-  | { kind: "notifications"; items: NotificationItem[] };
+  | { kind: "notifications"; items: NotificationItem[] }
+  /**
+   * O coletor leva ~1s para subir, então quem conecta durante esse intervalo
+   * recebe um snapshot sem os dados estáticos. Sem este evento, esse cliente
+   * ficaria para sempre sem nome de máquina e modelo de CPU.
+   */
+  | { kind: "static"; info: StaticInfo };
 
 export function hasTopProcs(
   t: Sample["topProcs"],

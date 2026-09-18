@@ -72,6 +72,24 @@ O que essa tela faz de diferente:
   ao voltar a ficar visível e se marca como parada se o dado envelhecer, em vez
   de exibir número velho como se fosse agora.
 - **Notificação nova toma a tela** por 30s e sai sozinha.
+- **Em pé empilha, deitado divide em duas colunas.** Não é a mesma tela
+  espremida — na vertical não há largura para números grandes lado a lado com
+  um feed de texto.
+- **Tudo dimensionado em `vmin` com piso e teto.** A mesma tela serve um celular
+  de 360px lido a um metro e uma TV de 1080p lida a três. Medida fixa em px
+  escolheria um dos dois. `vmin` e não `vw` porque o lado menor é o que limita,
+  em qualquer orientação.
+- **A lista manda mais itens do que cabem** e o container recorta, com
+  esmaecimento na base. É assim que ela preenche qualquer altura sem medir
+  nada: em pé entram umas nove, deitado três.
+
+### Compatibilidade
+
+Tailwind 4 usa `color-mix()` (106 ocorrências no CSS gerado), `@property` e
+`:has()`. O piso real é **Chrome 111+ / Safari 16.4+**. Abaixo disso a tela não
+dá erro — ela renderiza com cores faltando, que é pior de diagnosticar. Em
+Android, o Chrome se atualiza sozinho: Android 8+ está tranquilo, Android 5 ou 6
+trava numa versão velha demais e quebra.
 
 ### Manter a tela acesa
 

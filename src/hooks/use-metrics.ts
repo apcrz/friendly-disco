@@ -72,6 +72,10 @@ export function useMetrics(): MetricsState {
       markFresh();
     });
 
+    source.addEventListener("static", (event) => {
+      setStaticInfo(JSON.parse((event as MessageEvent).data) as StaticInfo);
+    });
+
     source.addEventListener("notifications", (event) => {
       // O servidor manda a lista acumulada inteira, então substituir é correto
       // e se auto-corrige se algum evento se perder.

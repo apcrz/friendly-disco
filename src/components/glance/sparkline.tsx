@@ -9,17 +9,18 @@ export function Sparkline({
   values,
   max,
   color = "var(--chart-1)",
-  className,
+  /** Altura explícita, normalmente uma das variáveis de escala da tela. */
+  height = "var(--g-spark)",
 }: {
   values: (number | null)[];
   /** Teto fixo da escala; sem ele, usa o pico da própria janela. */
   max?: number;
   color?: string;
-  className?: string;
+  height?: string;
 }) {
   const points = values.filter((v): v is number => v != null);
   if (points.length < 2) {
-    return <div className={className} aria-hidden />;
+    return <div style={{ height }} aria-hidden />;
   }
 
   const ceiling = Math.max(max ?? Math.max(...points), 1);
@@ -43,8 +44,7 @@ export function Sparkline({
     <svg
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
-      className={className}
-      style={{ width: "100%", display: "block", overflow: "visible" }}
+      style={{ height, width: "100%", display: "block", overflow: "visible" }}
       aria-hidden
     >
       <polyline
