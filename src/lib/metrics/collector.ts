@@ -2,12 +2,20 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
 import readline from "node:readline";
 
-import type { CollectorLine, Sample, Snapshot, StaticInfo } from "./types";
+import type {
+  CollectorLine,
+  NotificationItem,
+  Sample,
+  Snapshot,
+  StaticInfo,
+  StreamEvent,
+} from "./types";
 
 const HISTORY_SIZE = 120; // ~2 minutos a 1Hz
 const IDLE_SHUTDOWN_MS = 30_000; // desliga o coletor 30s depois do último cliente sair
+const NOTIFICATION_CAP = 200;
 
-type Listener = (sample: Sample) => void;
+type Listener = (event: StreamEvent) => void;
 
 /**
  * Processo coletor de longa duração, um por servidor.
@@ -23,6 +31,14 @@ class MetricsCollector {
   private staticInfo: StaticInfo | null = null;
   private error: string | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
+  /**
+   * Acumula por id e nunca remove.
+   *
+   * O Windows tira a notificação do Centro de Ações assim que o usuário a
+   * dispensa, mas o painel existe justamente para ela continuar na tela — o
+   * que sumiu de lá tem que sobreviver aqui.
+   */
+  private notifications = new Map<number, NotificationItem>();
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -42,8 +58,15 @@ class MetricsCollector {
     return {
       static: this.staticInfo,
       history: this.history,
+      notifications: this.sortedNotifications(),
       error: this.error,
     };
+  }
+
+  private sortedNotifications(): NotificationItem[] {
+    return [...this.notifications.values()].sort(
+      (a, b) => Date.parse(b.at) - Date.parse(a.at),
+    );
   }
 
   private scheduleShutdown() {
@@ -121,13 +144,38 @@ class MetricsCollector {
       return;
     }
 
+    if (parsed.type === "notifications") {
+      let changed = false;
+      for (const item of parsed.items) {
+        if (!this.notifications.has(item.id)) {
+          this.notifications.set(item.id, item);
+          changed = true;
+        }
+      }
+      if (!changed) return;
+
+      // Ao estourar o teto, descarta as mais antigas — não as que o Windows
+      // deixou de listar.
+      if (this.notifications.size > NOTIFICATION_CAP) {
+        const keep = this.sortedNotifications().slice(0, NOTIFICATION_CAP);
+        this.notifications = new Map(keep.map((n) => [n.id, n]));
+      }
+
+      this.emit({ kind: "notifications", items: this.sortedNotifications() });
+      return;
+    }
+
     this.history.push(parsed);
     if (this.history.length > HISTORY_SIZE) {
       this.history.splice(0, this.history.length - HISTORY_SIZE);
     }
+    this.emit({ kind: "sample", sample: parsed });
+  }
+
+  private emit(event: StreamEvent) {
     for (const listener of this.listeners) {
       try {
-        listener(parsed);
+        listener(event);
       } catch {
         // Um cliente com problema não pode derrubar os outros.
       }

@@ -25,6 +25,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CoreGrid } from "@/components/dashboard/core-grid";
 import { MetricChart, type Series } from "@/components/dashboard/metric-chart";
+import { NotificationFeed } from "@/components/dashboard/notification-feed";
 import { NowPlaying } from "@/components/dashboard/now-playing";
 import { ProcessTable } from "@/components/dashboard/process-table";
 import { StatTile } from "@/components/dashboard/stat-tile";
@@ -93,7 +94,14 @@ const STATUS_LABEL = {
 } as const;
 
 export function Dashboard() {
-  const { status, static: info, history, latest, error } = useMetrics();
+  const {
+    status,
+    static: info,
+    history,
+    latest,
+    notifications,
+    error,
+  } = useMetrics();
 
   const topProcs = useMemo(() => {
     if (!latest || !hasTopProcs(latest.topProcs)) {
@@ -275,13 +283,16 @@ export function Dashboard() {
       <section className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Processos</CardTitle>
+            <CardTitle>Notificações</CardTitle>
             <CardDescription>
-              Os maiores consumidores, atualizados a cada 3s
+              Ficam aqui mesmo depois de dispensadas no Windows
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ProcessTable byCpu={topProcs.byCpu} byMem={topProcs.byMem} />
+            <NotificationFeed
+              items={notifications}
+              access={info?.notifAccess}
+            />
           </CardContent>
         </Card>
 
@@ -342,6 +353,20 @@ export function Dashboard() {
             </CardContent>
           </Card>
         </div>
+      </section>
+
+      <section className="mt-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Processos</CardTitle>
+            <CardDescription>
+              Os maiores consumidores, atualizados a cada 3s
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ProcessTable byCpu={topProcs.byCpu} byMem={topProcs.byMem} />
+          </CardContent>
+        </Card>
       </section>
     </div>
   );

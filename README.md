@@ -30,6 +30,7 @@ cliente e se desliga sozinho 30s depois do último sair.
 | Processos, threads, ctx switches  | `System`                     | 1s       |
 | Top processos por CPU e memória   | `Get-Process` + delta de CPU | 3s       |
 | Tocando agora (faixa, progresso)  | SMTC via WinRT               | 1s       |
+| Notificações do Centro de Ações   | `UserNotificationListener`   | 2s       |
 | Espaço em disco, bateria          | CIM (`Win32_*`)              | 15s      |
 
 ## Comandos
@@ -62,6 +63,17 @@ sequência rápida retorna 0, porque não há intervalo para calcular a taxa.
 `GlobalSystemMediaTransportControlsSessionManager` é a mesma fonte do popup de
 mídia do Windows, então funciona com qualquer player — Spotify, navegador, VLC —
 sem OAuth, sem app registrada, sem token para renovar. Custa 2-6ms por leitura.
+
+**As notificações são acumuladas do lado do Node, não espelhadas.** O Windows
+remove a notificação do Centro de Ações assim que você a dispensa. O painel
+existe justamente para ela continuar visível, então o coletor guarda por id e
+nunca remove — só descarta as mais antigas ao bater o teto de 200. Espelhar o
+Centro de Ações seria o comportamento errado.
+
+**O stdout do coletor força UTF-8.** `[Console]::OutputEncoding` é herdado de
+quem inicia o processo. Rodando pelo console dá UTF-8; iniciado pelo Node, cai
+no codepage OEM e todo acento vira `�`. A linha que força a codificação no topo
+do `collector.ps1` não é decorativa.
 
 **A capa do álbum não vem junto.** O SMTC expõe a thumbnail, mas ela chega como
 `IRandomAccessStreamReference`, e a projeção WinRT do PowerShell 5.1 devolve o

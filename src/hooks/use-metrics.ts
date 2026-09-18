@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { Sample, Snapshot, StaticInfo } from "@/lib/metrics/types";
+import type {
+  NotificationItem,
+  Sample,
+  Snapshot,
+  StaticInfo,
+} from "@/lib/metrics/types";
 
 const HISTORY_SIZE = 120;
 
@@ -13,6 +18,7 @@ export type MetricsState = {
   static: StaticInfo | null;
   history: Sample[];
   latest: Sample | null;
+  notifications: NotificationItem[];
   error: string | null;
 };
 
@@ -26,6 +32,7 @@ export function useMetrics(): MetricsState {
   const [status, setStatus] = useState<ConnectionState>("connecting");
   const [staticInfo, setStaticInfo] = useState<StaticInfo | null>(null);
   const [history, setHistory] = useState<Sample[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const everConnected = useRef(false);
 
@@ -36,9 +43,18 @@ export function useMetrics(): MetricsState {
       const snapshot = JSON.parse((event as MessageEvent).data) as Snapshot;
       setStaticInfo(snapshot.static);
       setHistory(snapshot.history);
+      setNotifications(snapshot.notifications);
       setError(snapshot.error);
       setStatus("live");
       everConnected.current = true;
+    });
+
+    source.addEventListener("notifications", (event) => {
+      // O servidor manda a lista acumulada inteira, então substituir é correto
+      // e se auto-corrige se algum evento se perder.
+      setNotifications(
+        JSON.parse((event as MessageEvent).data) as NotificationItem[],
+      );
     });
 
     source.addEventListener("sample", (event) => {
@@ -65,6 +81,7 @@ export function useMetrics(): MetricsState {
     static: staticInfo,
     history,
     latest: history.at(-1) ?? null,
+    notifications,
     error,
   };
 }

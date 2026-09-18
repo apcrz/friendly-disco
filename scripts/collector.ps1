@@ -16,6 +16,7 @@ param(
   [int]$IntervalMs = 1000,
   [int]$SlowPollMs = 15000,
   [int]$ProcPollMs = 3000,
+  [int]$NotifPollMs = 2000,
   [int]$TopProcesses = 8,
   [int]$ParentPid = 0
 )
@@ -25,6 +26,11 @@ $ErrorActionPreference = "Stop"
 # Garante ponto como separador decimal, independente do locale da máquina.
 [System.Threading.Thread]::CurrentThread.CurrentCulture =
   [System.Globalization.CultureInfo]::InvariantCulture
+
+# Sem isto o stdout sai no codepage OEM herdado de quem chamou — o que quebra
+# acentos quando o processo é iniciado pelo Node em vez de por um console.
+# Sem BOM: o Node lê linha a linha e um BOM viraria lixo no começo do JSON.
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
 function New-Counter($category, $counter, $instance) {
   try {
@@ -175,6 +181,68 @@ function Get-NowPlaying {
   }
 }
 
+# ----------------------------------------------------------- notificações
+# O UserNotificationListener lê o Centro de Ações do próprio usuário. Requer
+# consentimento uma única vez; se vier negado, o painel some da UI em vez de
+# ficar mentindo que não há nada.
+$notifListener = $null
+$notifAccess = "Unavailable"
+$NOTIF_LIST_TYPE = $null
+if ($awaitAsTask) {
+  try {
+    $notifListener = [Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI, ContentType = WindowsRuntime]::Current
+    $statusType = [Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus, Windows.UI, ContentType = WindowsRuntime]
+    $notifAccess = [string](Await-WinRT ($notifListener.RequestAccessAsync()) $statusType)
+    $NOTIF_LIST_TYPE = [System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
+    if ($notifAccess -ne "Allowed") { $notifListener = $null }
+  } catch {
+    $notifListener = $null
+    $notifAccess = "Unavailable"
+  }
+}
+
+function Get-Notifications {
+  if ($null -eq $notifListener) { return $null }
+  try {
+    $items = Await-WinRT `
+      ($notifListener.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)) `
+      $NOTIF_LIST_TYPE
+    if ($null -eq $items) { return @() }
+
+    $rows = @()
+    foreach ($n in $items) {
+      $title = $null
+      $body = $null
+      try {
+        $binding = $n.Notification.Visual.GetBinding(
+          [Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
+        if ($binding) {
+          $texts = @($binding.GetTextElements() | ForEach-Object { $_.Text })
+          # Por convenção do toast: o primeiro elemento é o título, o resto é corpo.
+          if ($texts.Count -gt 0) { $title = $texts[0] }
+          if ($texts.Count -gt 1) { $body = ($texts | Select-Object -Skip 1) -join "`n" }
+        }
+      } catch { }
+
+      # Notificações só de imagem ou de texto vazio virariam linhas em branco.
+      if ([string]::IsNullOrWhiteSpace($title) -and
+          [string]::IsNullOrWhiteSpace($body)) { continue }
+
+      $rows += [ordered]@{
+        id    = [int]$n.Id
+        app   = [string]$n.AppInfo.DisplayInfo.DisplayName
+        appId = [string]$n.AppInfo.AppUserModelId
+        title = $title
+        body  = $body
+        at    = $n.CreationTime.UtcDateTime.ToString("o")
+      }
+    }
+    , @($rows)
+  } catch {
+    $null
+  }
+}
+
 # ------------------------------------------------------------------ estático
 $cpuInfo = Get-CimInstance Win32_Processor | Select-Object -First 1
 $osInfo  = Get-CimInstance Win32_OperatingSystem
@@ -194,6 +262,7 @@ $static = [ordered]@{
   totalMemMB  = $totalMemMB
   bootTime    = $osInfo.LastBootUpTime.ToUniversalTime().ToString("o")
   interval    = $IntervalMs
+  notifAccess = $notifAccess
 }
 Write-Output ($static | ConvertTo-Json -Compress -Depth 4)
 [Console]::Out.Flush()
@@ -201,6 +270,8 @@ Write-Output ($static | ConvertTo-Json -Compress -Depth 4)
 # ------------------------------------------------------------ estado do loop
 $lastSlow = [datetime]::MinValue
 $lastProc = [datetime]::MinValue
+$lastNotif = [datetime]::MinValue
+$notifSignature = $null
 $slowData = $null
 $procData = @()
 $prevCpuTime = @{}       # pid -> segundos de CPU na amostra anterior
@@ -283,6 +354,29 @@ while ($true) {
   }
   if (($now - $lastProc).TotalMilliseconds -ge $ProcPollMs) {
     try { $procData = Get-TopProcesses -now $now; $lastProc = $now } catch { }
+  }
+
+  # Varrer o Centro de Ações custa ~40ms, caro demais para cada tick. Além da
+  # cadência própria, só emite quando o conjunto muda — assim uma tela parada
+  # não gera tráfego nenhum.
+  if (($now - $lastNotif).TotalMilliseconds -ge $NotifPollMs) {
+    $lastNotif = $now
+    $notifs = Get-Notifications
+    if ($null -ne $notifs) {
+      $sig = ($notifs | ForEach-Object { $_.id }) -join ','
+      if ($sig -ne $notifSignature) {
+        $notifSignature = $sig
+        # Atribuição direta já preserva o array; a vírgula aqui embrulharia de
+        # novo o que Get-Notifications embrulhou na saída.
+        $payload = [ordered]@{
+          type  = "notifications"
+          ts    = $now.ToUniversalTime().ToString("o")
+          items = @($notifs)
+        }
+        Write-Output ($payload | ConvertTo-Json -Compress -Depth 5)
+        [Console]::Out.Flush()
+      }
+    }
   }
 
   $availMB = Read-Counter $memAvail

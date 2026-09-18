@@ -1,5 +1,21 @@
 /** Formato emitido por `scripts/collector.ps1`, uma linha NDJSON por tick. */
 
+export type NotificationItem = {
+  id: number;
+  app: string;
+  appId: string;
+  title: string | null;
+  body: string | null;
+  at: string;
+};
+
+/** Emitida em linha própria, só quando o conjunto do Centro de Ações muda. */
+export type NotificationsLine = {
+  type: "notifications";
+  ts: string;
+  items: NotificationItem[];
+};
+
 export type StaticInfo = {
   type: "static";
   hostname: string;
@@ -13,6 +29,8 @@ export type StaticInfo = {
   totalMemMB: number;
   bootTime: string;
   interval: number;
+  /** "Allowed" | "Denied" | "Unspecified" | "Unavailable" */
+  notifAccess: string;
 };
 
 export type ProcessRow = {
@@ -89,14 +107,20 @@ export type Sample = {
   media: NowPlaying | null;
 };
 
-export type CollectorLine = StaticInfo | Sample;
+export type CollectorLine = StaticInfo | Sample | NotificationsLine;
 
 /** Carga inicial mandada a cada cliente novo, para o gráfico já nascer preenchido. */
 export type Snapshot = {
   static: StaticInfo | null;
   history: Sample[];
+  notifications: NotificationItem[];
   error: string | null;
 };
+
+/** O que o servidor empurra depois do snapshot. */
+export type StreamEvent =
+  | { kind: "sample"; sample: Sample }
+  | { kind: "notifications"; items: NotificationItem[] };
 
 export function hasTopProcs(
   t: Sample["topProcs"],

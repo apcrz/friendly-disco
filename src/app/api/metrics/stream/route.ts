@@ -29,8 +29,12 @@ export async function GET(request: Request) {
       // já aparece preenchido em vez de desenhar do zero.
       safeEnqueue(sse("snapshot", collector.snapshot()));
 
-      const unsubscribe = collector.subscribe((sample) => {
-        safeEnqueue(sse("sample", sample));
+      const unsubscribe = collector.subscribe((event) => {
+        safeEnqueue(
+          event.kind === "sample"
+            ? sse("sample", event.sample)
+            : sse("notifications", event.items),
+        );
       });
 
       // Mantém a conexão viva através de proxies que cortam streams ociosos.
