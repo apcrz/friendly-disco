@@ -21,15 +21,16 @@ cliente e se desliga sozinho 30s depois do último sair.
 
 ## O que é coletado
 
-| Métrica                            | Fonte                        | Cadência |
-| ---------------------------------- | ---------------------------- | -------- |
-| CPU total, por núcleo, frequência  | `Processor Information`      | 1s       |
-| Memória disponível, commit, cache  | `Memory`                     | 1s       |
-| Disco leitura/escrita, ocupação    | `PhysicalDisk`               | 1s       |
-| Rede rx/tx por placa               | `Network Interface`          | 1s       |
-| Processos, threads, ctx switches   | `System`                     | 1s       |
-| Top processos por CPU e memória    | `Get-Process` + delta de CPU | 3s       |
-| Espaço em disco, bateria           | CIM (`Win32_*`)              | 15s      |
+| Métrica                           | Fonte                        | Cadência |
+| --------------------------------- | ---------------------------- | -------- |
+| CPU total, por núcleo, frequência | `Processor Information`      | 1s       |
+| Memória disponível, commit, cache | `Memory`                     | 1s       |
+| Disco leitura/escrita, ocupação   | `PhysicalDisk`               | 1s       |
+| Rede rx/tx por placa              | `Network Interface`          | 1s       |
+| Processos, threads, ctx switches  | `System`                     | 1s       |
+| Top processos por CPU e memória   | `Get-Process` + delta de CPU | 3s       |
+| Tocando agora (faixa, progresso)  | SMTC via WinRT               | 1s       |
+| Espaço em disco, bateria          | CIM (`Win32_*`)              | 15s      |
 
 ## Comandos
 
@@ -56,6 +57,18 @@ Não "conserte" isso traduzindo.
 
 **Um contador precisa de ~1s entre leituras.** `NextValue()` chamado duas vezes em
 sequência rápida retorna 0, porque não há intervalo para calcular a taxa.
+
+**"Tocando agora" vem do SMTC, não da API do Spotify.** O
+`GlobalSystemMediaTransportControlsSessionManager` é a mesma fonte do popup de
+mídia do Windows, então funciona com qualquer player — Spotify, navegador, VLC —
+sem OAuth, sem app registrada, sem token para renovar. Custa 2-6ms por leitura.
+
+**A capa do álbum não vem junto.** O SMTC expõe a thumbnail, mas ela chega como
+`IRandomAccessStreamReference`, e a projeção WinRT do PowerShell 5.1 devolve o
+stream como `System.__ComObject` sem interface utilizável — `GetInputStreamAt`,
+`DataReader` e `AsStreamForRead` falham os três. Sairia com um helper em C#
+compilado contra `Windows.winmd`, o que exigiria o Windows SDK instalado. Não
+valeu a dependência.
 
 **Temperatura não está disponível.** `MSAcpi_ThermalZoneTemperature` não responde
 nesta máquina — comum em notebook. Para ter temperatura/ventoinha/voltagem seria

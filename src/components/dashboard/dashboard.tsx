@@ -25,6 +25,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CoreGrid } from "@/components/dashboard/core-grid";
 import { MetricChart, type Series } from "@/components/dashboard/metric-chart";
+import { NowPlaying } from "@/components/dashboard/now-playing";
 import { ProcessTable } from "@/components/dashboard/process-table";
 import { StatTile } from "@/components/dashboard/stat-tile";
 import { VolumeMeter } from "@/components/dashboard/volume-meter";
@@ -285,6 +286,15 @@ export function Dashboard() {
         </Card>
 
         <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Tocando agora</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <NowPlaying media={latest?.media ?? null} />
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Armazenamento</CardTitle>

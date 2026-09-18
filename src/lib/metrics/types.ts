@@ -42,6 +42,18 @@ export type NetIface = {
   tx: number | null;
 };
 
+export type NowPlaying = {
+  app: string | null;
+  title: string;
+  artist: string;
+  album: string;
+  status: "Playing" | "Paused" | "Stopped" | string;
+  positionSec: number;
+  durationSec: number;
+  /** Instante da última atualização, para o cliente interpolar o progresso. */
+  updatedAt: string;
+};
+
 export type Sample = {
   type: "sample";
   ts: string;
@@ -74,6 +86,7 @@ export type Sample = {
   battery: Battery | null;
   topProcs:
     { byCpu: ProcessRow[]; byMem: ProcessRow[] } | Record<string, never>;
+  media: NowPlaying | null;
 };
 
 export type CollectorLine = StaticInfo | Sample;

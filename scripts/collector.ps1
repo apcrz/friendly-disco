@@ -91,6 +91,90 @@ try {
   }
 } catch { }
 
+# ------------------------------------------------------------------- mídia
+# O SMTC é a mesma fonte do popup de mídia do Windows, então pega qualquer
+# player (Spotify, navegador, VLC) sem API key nem OAuth.
+$mediaManager = $null
+$awaitAsTask = $null
+try {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop
+  # O PowerShell não sabe aguardar IAsyncOperation sozinho; a ponte é a
+  # extensão AsTask, alcançada por reflexão.
+  $awaitAsTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() |
+    Where-Object {
+      $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+      $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+    })[0]
+} catch { }
+
+function Await-WinRT($op, $type) {
+  if ($null -eq $awaitAsTask) { return $null }
+  $task = $awaitAsTask.MakeGenericMethod($type).Invoke($null, @($op))
+  if (-not $task.Wait(3000)) { return $null }
+  $task.Result
+}
+
+$MEDIA_MGR_TYPE = $null
+$MEDIA_PROPS_TYPE = $null
+if ($awaitAsTask) {
+  try {
+    $MEDIA_MGR_TYPE = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media, ContentType = WindowsRuntime]
+    $MEDIA_PROPS_TYPE = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media, ContentType = WindowsRuntime]
+    $mediaManager = Await-WinRT ($MEDIA_MGR_TYPE::RequestAsync()) $MEDIA_MGR_TYPE
+  } catch {
+    $mediaManager = $null
+  }
+}
+
+function Get-AppName($appId) {
+  if (-not $appId) { return $null }
+  switch -Regex ($appId) {
+    'Spotify'  { return 'Spotify' }
+    'chrome'   { return 'Chrome' }
+    'msedge'   { return 'Edge' }
+    'firefox'  { return 'Firefox' }
+    'vlc'      { return 'VLC' }
+    'Music.UI' { return 'Media Player' }
+    default {
+      # "Vendor.App_hash!Entry" -> "App"; senão tira só o .exe
+      $head = ($appId -split '!')[0]
+      $head = ($head -split '_')[0]
+      $head = ($head -split '\.')[-1]
+      return ($head -replace '\.exe$', '')
+    }
+  }
+}
+
+function Get-NowPlaying {
+  if ($null -eq $mediaManager) { return $null }
+  try {
+    $session = $mediaManager.GetCurrentSession()
+    if ($null -eq $session) { return $null }
+
+    $props = Await-WinRT ($session.TryGetMediaPropertiesAsync()) $MEDIA_PROPS_TYPE
+    if ($null -eq $props -or -not $props.Title) { return $null }
+
+    $info = $session.GetPlaybackInfo()
+    $tl = $session.GetTimelineProperties()
+
+    # A posição só é reportada quando muda, então mandamos junto o instante da
+    # última atualização para o cliente interpolar uma barra de progresso lisa
+    # sem precisar consultar mais vezes.
+    [ordered]@{
+      app         = Get-AppName $session.SourceAppUserModelId
+      title       = [string]$props.Title
+      artist      = [string]$props.Artist
+      album       = [string]$props.AlbumTitle
+      status      = [string]$info.PlaybackStatus
+      positionSec = [math]::Round($tl.Position.TotalSeconds, 1)
+      durationSec = [math]::Round($tl.EndTime.TotalSeconds, 1)
+      updatedAt   = $tl.LastUpdatedTime.UtcDateTime.ToString("o")
+    }
+  } catch {
+    $null
+  }
+}
+
 # ------------------------------------------------------------------ estático
 $cpuInfo = Get-CimInstance Win32_Processor | Select-Object -First 1
 $osInfo  = Get-CimInstance Win32_OperatingSystem
@@ -250,6 +334,7 @@ while ($true) {
     volumes   = $(if ($slowData) { ,@($slowData.disks) } else { ,@() })
     battery   = $(if ($slowData) { $slowData.battery } else { $null })
     topProcs  = $procData
+    media     = Get-NowPlaying
   }
 
   Write-Output ($sample | ConvertTo-Json -Compress -Depth 6)
