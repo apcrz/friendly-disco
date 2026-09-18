@@ -1,0 +1,92 @@
+/** Formato emitido por `scripts/collector.ps1`, uma linha NDJSON por tick. */
+
+export type StaticInfo = {
+  type: "static";
+  hostname: string;
+  os: string;
+  osVersion: string;
+  cpuModel: string;
+  cpuCores: number;
+  cpuThreads: number;
+  cpuMaxMhz: number;
+  gpuModel: string | null;
+  totalMemMB: number;
+  bootTime: string;
+  interval: number;
+};
+
+export type ProcessRow = {
+  pid: number;
+  name: string;
+  cpu: number;
+  memMB: number;
+};
+
+export type Volume = {
+  mount: string;
+  label: string | null;
+  totalGB: number;
+  freeGB: number;
+  usedPct: number;
+};
+
+export type Battery = {
+  percent: number;
+  charging: boolean;
+  status: number;
+};
+
+export type NetIface = {
+  name: string;
+  rx: number | null;
+  tx: number | null;
+};
+
+export type Sample = {
+  type: "sample";
+  ts: string;
+  cpu: {
+    total: number | null;
+    freq: number | null;
+    cores: (number | null)[];
+    queue: number | null;
+  };
+  mem: {
+    totalMB: number;
+    usedMB: number | null;
+    availMB: number | null;
+    commitPct: number | null;
+    cacheMB: number | null;
+  };
+  disk: {
+    readBps: number | null;
+    writeBps: number | null;
+    busyPct: number | null;
+    queue: number | null;
+  };
+  net: NetIface[];
+  sys: {
+    processes: number | null;
+    threads: number | null;
+    ctxSw: number | null;
+  };
+  volumes: Volume[];
+  battery: Battery | null;
+  topProcs:
+    { byCpu: ProcessRow[]; byMem: ProcessRow[] } | Record<string, never>;
+};
+
+export type CollectorLine = StaticInfo | Sample;
+
+/** Carga inicial mandada a cada cliente novo, para o gráfico já nascer preenchido. */
+export type Snapshot = {
+  static: StaticInfo | null;
+  history: Sample[];
+  error: string | null;
+};
+
+export function hasTopProcs(
+  t: Sample["topProcs"],
+): t is { byCpu: ProcessRow[]; byMem: ProcessRow[] } {
+  return "byCpu" in t && Array.isArray(t.byCpu);
+}

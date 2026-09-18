@@ -1,21 +1,35 @@
 # Notify
 
-App Next.js com a stack já montada e validada.
+Dashboard de monitoramento do PC em tempo real. Windows, 1 amostra por segundo.
 
-## Stack
+## Como roda
 
-| Camada       | Escolha                                            |
-| ------------ | -------------------------------------------------- |
-| Framework    | Next.js 16 (App Router, Turbopack, RSC)            |
-| Linguagem    | TypeScript 5                                       |
-| Estilo       | Tailwind CSS 4 (tokens em `@theme`, sem config JS) |
-| Componentes  | shadcn/ui — preset `radix-nova`, ícones Lucide     |
-| Tema         | next-themes (claro / escuro / sistema)             |
-| Formulários  | React Hook Form + Zod + `@hookform/resolvers`      |
-| Dados        | TanStack Query 5                                   |
-| Toasts       | Sonner                                             |
-| Gráficos     | Recharts (via `components/ui/chart`)               |
-| Lint/Format  | ESLint (`eslint-config-next`) + Prettier           |
+```
+scripts/collector.ps1        PowerShell de longa duração, NDJSON no stdout a 1Hz
+        ↓ stdout
+src/lib/metrics/collector.ts singleton no Node: parse, buffer circular de 120s, fan-out
+        ↓
+/api/metrics/stream          Server-Sent Events
+        ↓
+src/hooks/use-metrics.ts     EventSource
+        ↓
+src/components/dashboard/    gráficos
+```
+
+Um único processo PowerShell serve todos os clientes abertos. Ele sobe no primeiro
+cliente e se desliga sozinho 30s depois do último sair.
+
+## O que é coletado
+
+| Métrica                            | Fonte                        | Cadência |
+| ---------------------------------- | ---------------------------- | -------- |
+| CPU total, por núcleo, frequência  | `Processor Information`      | 1s       |
+| Memória disponível, commit, cache  | `Memory`                     | 1s       |
+| Disco leitura/escrita, ocupação    | `PhysicalDisk`               | 1s       |
+| Rede rx/tx por placa               | `Network Interface`          | 1s       |
+| Processos, threads, ctx switches   | `System`                     | 1s       |
+| Top processos por CPU e memória    | `Get-Process` + delta de CPU | 3s       |
+| Espaço em disco, bateria           | CIM (`Win32_*`)              | 15s      |
 
 ## Comandos
 
@@ -28,37 +42,32 @@ pnpm typecheck     # tsc --noEmit
 pnpm format        # Prettier --write
 ```
 
-## Estrutura
+## Decisões que valem saber
 
-```
-src/
-  app/
-    layout.tsx          # fontes, metadata, Providers, Toaster
-    page.tsx            # landing de exemplo
-    globals.css         # tokens de tema (light/dark)
-  components/
-    providers.tsx       # QueryClient + ThemeProvider + TooltipProvider
-    theme-toggle.tsx    # seletor de tema
-    subscribe-form.tsx  # exemplo RHF + Zod + Sonner
-    ui/                 # componentes shadcn (seu código, edite à vontade)
-  hooks/
-    use-mobile.ts
-  lib/
-    utils.ts            # cn()
-    validations.ts      # schemas Zod
-```
+**Contadores .NET, não WMI.** `Get-CimInstance` em classes de performance custa
+~300ms por consulta — cedo demais para 1Hz. `System.Diagnostics.PerformanceCounter`
+custa menos de 1ms depois da primeira leitura. As 16 leituras de um tick saem em
+~20ms.
 
-## Adicionar componentes
+**Os nomes dos contadores ficam em inglês de propósito.** O .NET resolve pelo índice
+invariante do Perflib, então `"Processor Information"` funciona em Windows pt-BR.
+Os nomes traduzidos (`"Processador"`) **não** funcionam — o construtor lança exceção.
+Não "conserte" isso traduzindo.
 
-O registry agora exige namespace:
+**Um contador precisa de ~1s entre leituras.** `NextValue()` chamado duas vezes em
+sequência rápida retorna 0, porque não há intervalo para calcular a taxa.
 
-```bash
-pnpm dlx shadcn@latest add "@shadcn/calendar" "@shadcn/carousel"
-pnpm dlx shadcn@latest search "@shadcn" -l 200   # listar tudo
-```
+**Temperatura não está disponível.** `MSAcpi_ThermalZoneTemperature` não responde
+nesta máquina — comum em notebook. Para ter temperatura/ventoinha/voltagem seria
+preciso o LibreHardwareMonitor rodando como admin, e aí a leitura sai da API dele.
 
-## Notas
+**A paleta dos gráficos foi validada, não escolhida no olho.** Azul `#2a78d6` e
+laranja `#eb6834` no claro, re-degrauzados para o escuro, contra as superfícies
+reais do shadcn: ΔE de daltonismo 24.7 / 26.8, bem acima do piso de 8. Se trocar
+as cores, revalide — não confie na aparência.
 
-- `form.tsx` não existe mais neste preset — o padrão atual é `field.tsx` + `register()` do React Hook Form. Veja [subscribe-form.tsx](src/components/subscribe-form.tsx).
-- `lucide-react` v1 removeu ícones de marca (GitHub, Twitter etc.).
-- Cores e raio ficam em `src/app/globals.css`, nos blocos `:root` e `.dark`.
+## Limitações conhecidas
+
+- Só Windows. O coletor é PowerShell puro.
+- Sem persistência: o histórico é um buffer de 120s em memória e some no restart.
+- GPU sai só como modelo, sem uso — a Intel integrada não expõe contador de carga.

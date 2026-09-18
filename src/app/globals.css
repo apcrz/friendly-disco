@@ -23,6 +23,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-status-good: var(--status-good);
+  --color-status-warning: var(--status-warning);
+  --color-status-critical: var(--status-critical);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -67,11 +70,29 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* Paleta categórica validada para a superfície clara (#ffffff):
+     ΔE CVD 24.7 / visão normal 33.6 no pior par adjacente. */
+  --chart-1: #2a78d6; /* azul  — série primária */
+  --chart-2: #eb6834; /* laranja — série secundária */
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #4a3aa7;
+
+  /* Status: reservado para estado, nunca reaproveitado como série. */
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-critical: #d03b3b;
+
+  /* Rampa sequencial de uma matiz para o mapa de núcleos: claro -> escuro
+     conforme a carga sobe. Magnitude, não identidade. */
+  --ramp-0: #cde2fb;
+  --ramp-1: #9ec5f4;
+  --ramp-2: #6da7ec;
+  --ramp-3: #3987e5;
+  --ramp-4: #256abf;
+  --ramp-5: #184f95;
+  --ramp-6: #0d366b;
+
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -102,11 +123,28 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* Mesmas oito matizes, re-degrauzadas para a superfície escura (#171717) —
+     não é o inverso automático da clara. ΔE CVD 26.8 / visão normal 31.8. */
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #9085e9;
+
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-critical: #d03b3b;
+
+  /* Na superfície escura a rampa corre ao contrário: o degrau mais próximo da
+     superfície é o mais escuro, e a carga alta puxa para o claro. */
+  --ramp-0: #0d366b;
+  --ramp-1: #184f95;
+  --ramp-2: #256abf;
+  --ramp-3: #2a78d6;
+  --ramp-4: #3987e5;
+  --ramp-5: #5598e7;
+  --ramp-6: #86b6ef;
+
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
