@@ -26,11 +26,13 @@ export default function GlanceLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Escuro forçado, independente do seletor de tema: numa tela OLED acesa o
-  // dia inteiro, pixel preto é pixel desligado — menos calor, menos consumo e
-  // menos retenção de imagem.
+  // Escuro forçado, independente do seletor de tema: numa tela OLED, pixel
+  // preto é pixel desligado — menos calor e menos consumo.
+  //
+  // Não é mais `fixed inset-0`: aquilo existia para nada caber fora de uma
+  // tela sem rolagem. Esta tela rola, então a altura é mínima, não teto.
   return (
-    <div className="glance dark fixed inset-0 overflow-hidden bg-black">
+    <div className="glance dark min-h-dvh bg-black text-foreground">
       {children}
     </div>
   );

@@ -46,6 +46,22 @@ export function formatClock(iso: string): string {
   });
 }
 
+/**
+ * Média das últimas `window` amostras.
+ *
+ * Um medidor alimentado com o dado cru de 1Hz treme: a CPU pula de 8% para 40%
+ * e volta de um segundo para o outro. Isso trocaria o movimento suave do
+ * gráfico por espasmo, perdendo justamente a calma que motiva usar medidor.
+ */
+export function smoothed(
+  values: (number | null)[],
+  window = 5,
+): number | null {
+  const tail = values.slice(-window).filter((v): v is number => v != null);
+  if (tail.length === 0) return null;
+  return tail.reduce((a, b) => a + b, 0) / tail.length;
+}
+
 /** "agora", "5min", "2h", "3d" — compacto o bastante para caber numa lista. */
 export function formatRelative(iso: string, now = Date.now()): string {
   const seconds = Math.floor((now - new Date(iso).getTime()) / 1000);

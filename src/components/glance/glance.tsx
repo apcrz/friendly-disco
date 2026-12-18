@@ -1,82 +1,103 @@
 "use client";
 
 import { useMemo } from "react";
-import { BellRing, Music, WifiOff } from "lucide-react";
+import { WifiOff } from "lucide-react";
 
 import { useMetrics } from "@/hooks/use-metrics";
-import { formatTrackTime, useTrackPosition } from "@/hooks/use-track-position";
-import { formatBps, formatPct, formatRelative } from "@/lib/metrics/format";
-import { groupNotifications } from "@/lib/metrics/group-notifications";
-import type { Sample } from "@/lib/metrics/types";
-import { Clock } from "@/components/glance/clock";
-import { Sparkline } from "@/components/glance/sparkline";
-import { useLatestArrival } from "@/components/glance/use-latest-arrival";
+import { hasTopProcs, type Sample } from "@/lib/metrics/types";
 import {
-  useBurnInShift,
-  useWakeLock,
-} from "@/components/glance/use-screen-care";
+  formatBps,
+  formatBytes,
+  formatCount,
+  formatMB,
+  formatPct,
+  severityFor,
+} from "@/lib/metrics/format";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Clock } from "@/components/glance/clock";
+import { FullscreenButton } from "@/components/glance/fullscreen-button";
+import { useWakeLock } from "@/components/glance/use-screen-care";
+import { MetricChart, type Series } from "@/components/dashboard/metric-chart";
+import { NotificationFeed } from "@/components/dashboard/notification-feed";
+import { NowPlaying } from "@/components/dashboard/now-playing";
+import { ProcessTable } from "@/components/dashboard/process-table";
+import { StatTile } from "@/components/dashboard/stat-tile";
+import { VolumeMeter } from "@/components/dashboard/volume-meter";
+
+const MB = 1024 * 1024;
 
 function sumNet(s: Sample, field: "rx" | "tx"): number {
   return s.net.reduce((acc, n) => acc + (n[field] ?? 0), 0);
 }
 
-function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <p
-      className="flex items-center gap-1.5 tracking-wide text-neutral-500 uppercase"
-      style={{ fontSize: "var(--g-label)" }}
-    >
-      {children}
-    </p>
-  );
-}
+// Cópia das séries do painel de desktop, de propósito: o painel está congelado
+// e extrair isto para um módulo comum significaria editá-lo. Se um dia ele
+// abrir para mexida, as duas listas viram uma só.
+const CPU_SERIES: Series[] = [
+  {
+    key: "cpu",
+    label: "CPU",
+    color: "var(--chart-1)",
+    value: (s) => s.cpu.total,
+  },
+];
+
+const MEM_SERIES: Series[] = [
+  {
+    key: "mem",
+    label: "Memória",
+    color: "var(--chart-1)",
+    value: (s) => (s.mem.usedMB == null ? null : s.mem.usedMB * MB),
+  },
+];
+
+const DISK_SERIES: Series[] = [
+  {
+    key: "read",
+    label: "Leitura",
+    color: "var(--chart-1)",
+    value: (s) => s.disk.readBps,
+  },
+  {
+    key: "write",
+    label: "Escrita",
+    color: "var(--chart-2)",
+    value: (s) => s.disk.writeBps,
+  },
+];
+
+const NET_SERIES: Series[] = [
+  {
+    key: "rx",
+    label: "Download",
+    color: "var(--chart-1)",
+    value: (s) => sumNet(s, "rx"),
+  },
+  {
+    key: "tx",
+    label: "Upload",
+    color: "var(--chart-2)",
+    value: (s) => sumNet(s, "tx"),
+  },
+];
 
 /**
- * Métrica em modo pano de fundo.
+ * A tela de celular do projeto.
  *
- * Era o elemento maior da tela, o que estava invertido: num painel para saber
- * "o que está rolando", `CPU 8%` é o dado menos acionável que existe. Continua
- * presente, sem disputar a atenção.
+ * A ordem é a de quem olha o telefone: primeiro o que está tocando, depois os
+ * quatro números, depois as notificações. Gráfico, processo e sistema existem,
+ * mas atrás de uma aba — no celular, empilhar tudo é o que transforma painel
+ * em despejo de dados.
+ *
+ * O preto continua forçado pelo layout da rota: em tela OLED, pixel preto é
+ * pixel desligado.
  */
-function Metric({
-  label,
-  value,
-  values,
-  max,
-  warn,
-}: {
-  label: string;
-  value: string;
-  values: (number | null)[];
-  max?: number;
-  warn?: boolean;
-}) {
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <span
-          className="tracking-wide text-neutral-500 uppercase"
-          style={{ fontSize: "var(--g-label)" }}
-        >
-          {label}
-        </span>
-        <span
-          className="font-medium whitespace-nowrap tabular-nums"
-          style={{
-            fontSize: "var(--g-title)",
-            color: warn ? "var(--status-warning)" : undefined,
-          }}
-        >
-          {value}
-        </span>
-      </div>
-      <div className="mt-1">
-        <Sparkline values={values} max={max} height="var(--g-spark-sm)" />
-      </div>
-    </div>
-  );
-}
-
 export function Glance() {
   const {
     status,
@@ -86,43 +107,31 @@ export function Glance() {
     notifications,
     stale,
   } = useMetrics();
-  const arrival = useLatestArrival(notifications);
-  const shift = useBurnInShift();
+
+  // Uma tela que se apaga enquanto você olha para ela não serve como monitor.
   const wakeLock = useWakeLock();
 
-  const groups = useMemo(
-    () => groupNotifications(notifications).slice(0, 12),
-    [notifications],
-  );
+  const topProcs = useMemo(() => {
+    if (!latest || !hasTopProcs(latest.topProcs)) {
+      return { byCpu: [], byMem: [] };
+    }
+    return latest.topProcs;
+  }, [latest]);
 
   const memPct =
     latest && latest.mem.usedMB != null
       ? (latest.mem.usedMB / latest.mem.totalMB) * 100
       : null;
 
-  const cpuSeries = history.map((s) => s.cpu.total);
-  const memSeries = history.map((s) =>
-    s.mem.usedMB == null ? null : (s.mem.usedMB / s.mem.totalMB) * 100,
-  );
-  const diskSeries = history.map(
-    (s) => (s.disk.readBps ?? 0) + (s.disk.writeBps ?? 0),
-  );
-  const netSeries = history.map((s) => sumNet(s, "rx") + sumNet(s, "tx"));
-
-  const media = latest?.media ?? null;
-  const position = useTrackPosition(media);
   const offline = status !== "live" || stale;
 
   return (
-    <div
-      // h-full e não h-dvh: o pai já é `fixed inset-0`, exatamente o viewport.
-      // Em navegador de celular, dvh conta a barra do navegador retraída e
-      // devolve mais altura do que existe de fato, cortando o rodapé.
-      className="flex h-full w-full flex-col overflow-hidden bg-black p-4 text-white transition-transform duration-1000"
-      style={shift}
-    >
-      <header className="flex shrink-0 items-start justify-between gap-4">
-        <Clock />
+    <div className="min-h-dvh px-4 py-5">
+      <header className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <Clock />
+          <FullscreenButton />
+        </div>
         <div
           className="flex shrink-0 items-center gap-1.5 text-neutral-500"
           style={{ fontSize: "var(--g-label)" }}
@@ -144,204 +153,199 @@ export function Glance() {
         </div>
       </header>
 
-      {/* Em pé empilha, deitado divide em duas colunas. O feed fica com a
-          coluna maior: é o conteúdo, não o enfeite. */}
-      <div
-        className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] overflow-hidden pt-3 landscape:grid-cols-[1.45fr_1fr] landscape:grid-rows-1"
-        style={{ gap: "var(--g-gap)" }}
-      >
-        {/* min-h-0 é obrigatório: item de grid nasce com min-height:auto e se
-            recusa a encolher abaixo do próprio conteúdo, estourando a célula. */}
-        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-          <Label>
-            <BellRing className="size-[1em]" />
-            Notificações
-          </Label>
-          <ul
-            className="mt-2 flex min-h-0 flex-col overflow-hidden"
-            // O corte é por desenho — mandamos mais itens do que cabem para
-            // preencher qualquer altura. O esmaecimento na base faz isso ler
-            // como "tem mais abaixo" em vez de texto decepado.
-            data-clip-ok
-            style={{
-              gap: "var(--g-gap)",
-              maskImage:
-                "linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent)",
-            }}
-          >
-            {groups.length === 0 ? (
-              <li
-                className="text-neutral-600"
-                style={{ fontSize: "var(--g-body)" }}
-              >
-                nenhuma ainda
-              </li>
-            ) : (
-              groups.map((g) => (
-                <li key={g.id} className="min-w-0 shrink-0">
-                  <p
-                    className="flex items-center gap-2 text-neutral-500"
-                    style={{ fontSize: "var(--g-label)" }}
-                  >
-                    <span className="truncate">
-                      {g.app} · {formatRelative(g.at)}
-                    </span>
-                    {g.count > 1 ? (
-                      <span className="shrink-0 rounded-full bg-neutral-800 px-1.5 text-neutral-300 tabular-nums">
-                        {g.count}
-                      </span>
-                    ) : null}
+      <div className="mt-5 space-y-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Tocando agora</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <NowPlaying media={latest?.media ?? null} />
+          </CardContent>
+        </Card>
+
+        {/* Rótulo e número, sem linha de detalhe: é o que faz a tela parecer
+            painel e não terminal. */}
+        <div className="grid grid-cols-2 gap-4">
+          <StatTile
+            compact
+            label="CPU"
+            value={formatPct(latest?.cpu.total, 1)}
+            severity={severityFor(latest?.cpu.total)}
+          />
+          <StatTile
+            compact
+            label="Memória"
+            value={formatMB(latest?.mem.usedMB)}
+            severity={severityFor(memPct)}
+          />
+          <StatTile
+            compact
+            label="Disco"
+            value={formatBps(
+              (latest?.disk.readBps ?? 0) + (latest?.disk.writeBps ?? 0),
+            )}
+            severity={severityFor(latest?.disk.busyPct)}
+          />
+          <StatTile
+            compact
+            label="Rede"
+            value={formatBps(latest ? sumNet(latest, "rx") : null)}
+            unit="↓"
+          />
+        </div>
+
+        {/* Altura proporcional à tela: o feed rola por dentro em vez de
+            empurrar as abas para fora do alcance do polegar. */}
+        <div className="h-[55vh]">
+          <Card className="flex h-full flex-col">
+            <CardHeader>
+              <CardTitle>Notificações</CardTitle>
+            </CardHeader>
+            <CardContent className="min-h-0 flex-1">
+              <NotificationFeed
+                items={notifications}
+                access={info?.notifAccess}
+              />
+            </CardContent>
+          </Card>
+        </div>
+
+        <Tabs defaultValue="graficos">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="graficos">Gráficos</TabsTrigger>
+            <TabsTrigger value="processos">Processos</TabsTrigger>
+            <TabsTrigger value="sistema">Sistema</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="graficos" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>CPU</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <MetricChart
+                  samples={history}
+                  series={CPU_SERIES}
+                  scale="percent"
+                  formatValue={(v) => formatPct(v, 1)}
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Memória</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <MetricChart
+                  samples={history}
+                  series={MEM_SERIES}
+                  scale="bytes"
+                  fixedMax={info ? info.totalMemMB * MB : undefined}
+                  formatValue={formatBytes}
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Disco</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <MetricChart
+                  samples={history}
+                  series={DISK_SERIES}
+                  scale="bytes"
+                  formatValue={formatBps}
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Rede</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <MetricChart
+                  samples={history}
+                  series={NET_SERIES}
+                  scale="bytes"
+                  formatValue={formatBps}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="processos">
+            <Card>
+              <CardContent>
+                <ProcessTable byCpu={topProcs.byCpu} byMem={topProcs.byMem} />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="sistema" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Armazenamento</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                {latest?.volumes.length ? (
+                  latest.volumes.map((v) => (
+                    <VolumeMeter key={v.mount} volume={v} />
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Lendo volumes…
                   </p>
-                  {g.title ? (
-                    <p
-                      className="truncate text-neutral-100"
-                      style={{ fontSize: "var(--g-title)" }}
-                    >
-                      {g.title}
-                    </p>
-                  ) : null}
-                  {g.body ? (
-                    <p
-                      className="truncate text-neutral-500"
-                      style={{ fontSize: "var(--g-body)" }}
-                    >
-                      {g.body}
-                    </p>
-                  ) : null}
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
-
-        <div
-          className="flex min-h-0 min-w-0 flex-col justify-between overflow-hidden"
-          style={{ gap: "var(--g-gap)" }}
-        >
-          <div className="min-w-0 shrink-0">
-            <Label>
-              <Music className="size-[1em]" />
-              Tocando
-            </Label>
-            {media ? (
-              <div className="mt-1.5 min-w-0">
-                <p
-                  className="truncate font-medium"
-                  style={{ fontSize: "var(--g-title)" }}
-                >
-                  {media.title}
-                </p>
-                <p
-                  className="truncate text-neutral-400"
-                  style={{ fontSize: "var(--g-body)" }}
-                >
-                  {media.artist}
-                </p>
-                {media.durationSec > 0 ? (
-                  <div className="mt-2">
-                    <div className="h-0.5 overflow-hidden rounded-full bg-neutral-800">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.min(100, (position / media.durationSec) * 100)}%`,
-                          backgroundColor: "var(--chart-1)",
-                        }}
-                      />
-                    </div>
-                    <div
-                      className="mt-1 flex justify-between text-neutral-500 tabular-nums"
-                      style={{ fontSize: "var(--g-label)" }}
-                    >
-                      <span>{formatTrackTime(position)}</span>
-                      <span>{formatTrackTime(media.durationSec)}</span>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <p
-                className="mt-1.5 text-neutral-600"
-                style={{ fontSize: "var(--g-body)" }}
-              >
-                nada tocando
-              </p>
-            )}
-          </div>
-
-          <div className="shrink-0" style={{ marginTop: "var(--g-gap)" }}>
-            <div className="flex gap-4">
-              <Metric
-                label="CPU"
-                value={formatPct(latest?.cpu.total)}
-                values={cpuSeries}
-                max={100}
-                warn={(latest?.cpu.total ?? 0) >= 90}
-              />
-              <Metric
-                label="RAM"
-                value={formatPct(memPct)}
-                values={memSeries}
-                max={100}
-                warn={(memPct ?? 0) >= 90}
-              />
-            </div>
-            <div className="mt-2 flex gap-4">
-              <Metric
-                label="Disco"
-                value={formatBps(
-                  (latest?.disk.readBps ?? 0) + (latest?.disk.writeBps ?? 0),
                 )}
-                values={diskSeries}
-              />
-              <Metric
-                label="Rede"
-                value={formatBps(latest ? sumNet(latest, "rx") : null)}
-                values={netSeries}
-              />
-            </div>
-            {wakeLock === "insecure" ? (
-              <p className="mt-2 text-[10px] leading-tight text-neutral-600">
-                Ajuste o tempo de tela no aparelho — manter acesa pelo navegador
-                exige HTTPS.
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </div>
+              </CardContent>
+            </Card>
 
-      {/* Destaque de chegada: cobre a tela por 30s e sai sozinho. */}
-      {arrival ? (
-        <div
-          className="absolute inset-0 z-10 flex animate-in flex-col justify-center bg-black p-8 duration-300 fade-in"
-          style={{ gap: "var(--g-gap)" }}
-        >
-          <p
-            className="flex items-center gap-2 tracking-wide text-neutral-500 uppercase"
-            style={{ fontSize: "var(--g-label)" }}
-          >
-            <BellRing className="size-[1em]" />
-            {arrival.app}
+            <Card>
+              <CardHeader>
+                <CardTitle>Sistema</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <Row
+                  label="Processos"
+                  value={formatCount(latest?.sys.processes)}
+                />
+                <Row label="Threads" value={formatCount(latest?.sys.threads)} />
+                <Row
+                  label="Trocas de contexto"
+                  value={`${formatCount(latest?.sys.ctxSw)}/s`}
+                />
+                {latest?.battery ? (
+                  <Row
+                    label="Bateria"
+                    value={`${latest.battery.percent}%${latest.battery.charging ? " · carregando" : ""}`}
+                  />
+                ) : null}
+                {info?.gpuModel ? (
+                  <Row label="GPU" value={info.gpuModel} />
+                ) : null}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
+        {wakeLock === "insecure" ? (
+          <p className="text-xs text-muted-foreground">
+            Ajuste o tempo de tela no aparelho — manter acesa pelo navegador
+            exige HTTPS.
           </p>
-          {arrival.title ? (
-            <p
-              className="leading-tight font-semibold"
-              // Metade do número principal: grande para ler de longe, sem um
-              // título comprido estourar a tela.
-              style={{ fontSize: "calc(var(--g-hero) * 0.5)" }}
-            >
-              {arrival.title}
-            </p>
-          ) : null}
-          {arrival.body ? (
-            <p
-              className="line-clamp-4 text-neutral-400"
-              style={{ fontSize: "var(--g-body)" }}
-            >
-              {arrival.body}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right tabular-nums">{value}</span>
     </div>
   );
 }

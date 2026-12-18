@@ -70,12 +70,14 @@ export function NotificationFeed({
   }
 
   return (
-    <div>
+    // Altura toda vinda de fora: quem manda no tamanho é a coluna vizinha,
+    // não uma medida fixa escolhida aqui.
+    <div className="flex h-full min-h-0 flex-col">
       {apps.length > 1 ? (
         // O filtro fica acima do conteúdo que ele afeta, nunca dentro dos itens.
-        <div className="mb-3 flex items-center gap-2">
+        <div className="mb-3 flex shrink-0 items-center gap-2">
           <Select value={app} onValueChange={setApp}>
-            <SelectTrigger size="sm" className="w-52">
+            <SelectTrigger size="sm" className="w-full sm:w-52">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -96,7 +98,7 @@ export function NotificationFeed({
           Nenhuma notificação ainda.
         </Empty>
       ) : (
-        <ScrollArea className="h-[420px] pr-3">
+        <ScrollArea className="min-h-0 flex-1 pr-3">
           <ul className="space-y-3">
             {visible.map((n) => (
               <li key={n.id} className="border-b pb-3 last:border-0 last:pb-0">

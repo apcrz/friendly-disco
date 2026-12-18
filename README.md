@@ -40,22 +40,33 @@ painel de desktop espremido — o trabalho é outro: o desktop serve para
 investigar, o celular para bater o olho de longe.
 
 ```bash
-pnpm build && pnpm start          # produção, não dev: HMR vaza memória em dias
-# depois, no celular:
-http://<ip-da-maquina>:3123/glance
+pnpm build && pnpm start   # produção, não dev: HMR vaza memória em dias
+pnpm phone                 # noutro terminal: abre o painel no celular ao plugar o cabo
+# o endereço no celular é http://localhost:3123/glance
 ```
 
-O servidor já escuta em `0.0.0.0`. No iOS, "Adicionar à Tela de Início" abre sem
-a barra do navegador — que é justamente o tipo de elemento estático que marca
-painel OLED.
+Precisa de depuração USB ligada no celular e do `adb` no PC
+(`winget install Google.PlatformTools`). Funciona com Android; iOS não tem
+`adb`.
 
-**Acesso pela rede não é só questão de firewall.** Em `next dev`, o Next
-responde **403 Unauthorized** a qualquer requisição a recurso interno
-(`/_next/*`, `/__nextjs*`) vinda de origem que não seja localhost: a página
-carrega, mas os chunks e o HMR morrem e a tela fica quebrada. Por isso o
-`allowedDevOrigins` em [next.config.ts](next.config.ts) lista as faixas
-privadas. `next start` não faz essa checagem — em produção o acesso pelo IP
-funciona sem configuração nenhuma.
+### Subir junto com o Windows
+
+```bash
+pnpm autostart       # builda, instala o atalho na pasta Inicializar e já sobe
+pnpm autostart:off   # remove o atalho e encerra
+```
+
+Sobe no logon, sem janela, servidor e túnel do celular juntos. Feche antes o
+`pnpm dev`/`start`, que ocupam a mesma porta. Depois de mudar o código, rode
+`pnpm autostart` de novo. Logs em `%LOCALAPPDATA%\notify`.
+
+### Segurança
+
+O painel não tem login e mostra as notificações do PC, então ele **não vai para
+a rede**: `dev` e `start` escutam só em `127.0.0.1`, e o celular chega pelo cabo
+com `adb reverse`. O [proxy.ts](src/proxy.ts) ainda recusa `Host` e `Origin` que
+não sejam locais, para que um site aberto no navegador do PC não alcance a API.
+Com o túnel ativo, outros apps do próprio celular também alcançam a porta.
 
 O que essa tela faz de diferente:
 
@@ -93,11 +104,9 @@ trava numa versão velha demais e quebra.
 
 ### Manter a tela acesa
 
-A Wake Lock API só funciona em contexto seguro, e `http://192.168.x.x` não é um.
-O código usa se estiver disponível e avisa na tela quando não está. Hoje o
-caminho que funciona é ajustar o tempo de tela no próprio aparelho (iOS:
-Bloqueio Automático › Nunca). Se precisar da API, `next dev --experimental-https`
-gera certificado, ao custo de instalá-lo no celular.
+A Wake Lock API só funciona em contexto seguro. `http://localhost` é um, então
+pelo cabo ela funciona no navegador que a suporta. Se a tela avisar que não dá,
+ajuste o tempo de tela no próprio aparelho.
 
 Um aviso que não é de software: aparelho plugado a 100% com tela acesa o dia
 inteiro esquenta e incha a bateria. Se o seu tiver limite de carga, vale ligar.

@@ -11,6 +11,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { useIsMobile } from "@/hooks/use-mobile";
 import type { Sample } from "@/lib/metrics/types";
 import { formatClock } from "@/lib/metrics/format";
 import { axisScale, type Scale } from "@/lib/metrics/scale";
@@ -39,6 +40,13 @@ export function MetricChart({
   formatValue: (v: number | null) => string;
   height?: number;
 }) {
+  // Num viewport de celular a curva dividia ~340px com o rótulo do eixo. O
+  // encolhimento mora aqui, e não em cada chamada, para os quatro gráficos não
+  // saírem de tamanhos diferentes.
+  const isMobile = useIsMobile();
+  const plotHeight = isMobile ? Math.round(height * 0.78) : height;
+  const axisWidth = isMobile ? 40 : 64;
+
   const data = useMemo(
     () =>
       samples.map((s) => {
@@ -77,7 +85,7 @@ export function MetricChart({
     <ChartContainer
       config={config}
       className="w-full"
-      style={{ height, aspectRatio: "auto" }}
+      style={{ height: plotHeight, aspectRatio: "auto" }}
     >
       <AreaChart data={data} margin={{ left: 4, right: 8, top: 8, bottom: 0 }}>
         <defs>
@@ -106,7 +114,7 @@ export function MetricChart({
           tickMargin={8}
         />
         <YAxis
-          width={64}
+          width={axisWidth}
           domain={axis.domain}
           ticks={axis.ticks}
           tickLine={false}

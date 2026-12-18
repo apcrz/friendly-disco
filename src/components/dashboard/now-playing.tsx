@@ -1,12 +1,38 @@
 "use client";
 
-import { Music, Pause, Play } from "lucide-react";
+import { useState } from "react";
+import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import { formatTrackTime, useTrackPosition } from "@/hooks/use-track-position";
+import type { MediaAction } from "@/lib/metrics/media-control";
 import type { NowPlaying as NowPlayingData } from "@/lib/metrics/types";
 
 export function NowPlaying({ media }: { media: NowPlayingData | null }) {
   const position = useTrackPosition(media);
+  const [busy, setBusy] = useState(false);
+
+  async function send(action: MediaAction) {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const result = (await response.json()) as {
+        ok: boolean;
+        error: string | null;
+      };
+      // O estado real chega pelo stream em até 1s; aqui só reportamos recusa.
+      if (!result.ok) toast.error(result.error ?? "O comando não foi aceito.");
+    } catch {
+      toast.error("Não foi possível falar com o servidor.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (!media) {
     return (
@@ -25,7 +51,7 @@ export function NowPlaying({ media }: { media: NowPlayingData | null }) {
 
   return (
     <div>
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
           {playing ? (
             <Play className="size-4 fill-current" />
@@ -44,6 +70,45 @@ export function NowPlaying({ media }: { media: NowPlayingData | null }) {
             {media.artist}
             {media.album ? ` · ${media.album}` : ""}
           </p>
+        </div>
+
+        {/* O comando vai para o player em foco do Windows, o mesmo que o popup
+            de mídia controla — não há conexão com o Spotify aqui. */}
+        <div className="flex w-full shrink-0 items-center justify-end gap-0.5 sm:w-auto">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={busy}
+            onClick={() => send("previous")}
+            title="Faixa anterior"
+            aria-label="Faixa anterior"
+          >
+            <SkipBack className="size-4 fill-current" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={busy}
+            onClick={() => send("toggle")}
+            title={playing ? "Pausar" : "Tocar"}
+            aria-label={playing ? "Pausar" : "Tocar"}
+          >
+            {playing ? (
+              <Pause className="size-4 fill-current" />
+            ) : (
+              <Play className="size-4 fill-current" />
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={busy}
+            onClick={() => send("next")}
+            title="Próxima faixa"
+            aria-label="Próxima faixa"
+          >
+            <SkipForward className="size-4 fill-current" />
+          </Button>
         </div>
       </div>
 
