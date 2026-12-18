@@ -82,6 +82,8 @@ Com o túnel ativo, outros apps do próprio celular também alcançam a porta.
   morto: parece conectado e nunca entrega nada. A tela reconecta ao voltar a
   ficar visível e se marca como parada se o dado envelhecer, em vez de exibir
   número velho como se fosse agora.
+- **O conteúdo passeia alguns pixels** a cada 90s. Imagem retida em OLED é dano
+  físico no painel, não algo que se conserte depois no software.
 - **Tela cheia com um toque**, pelo botão ao lado do relógio. O navegador não
   deixa a página entrar sozinha.
 - **O feed de notificações rola por dentro**, para não empurrar as abas para
@@ -171,5 +173,3 @@ as cores, revalide — não confie na aparência.
 - Só Windows. O coletor é PowerShell puro.
 - Sem persistência: o histórico é um buffer de 120s em memória e some no restart.
 - GPU sai só como modelo, sem uso — a Intel integrada não expõe contador de carga.
-- O `/glance` não desloca o conteúdo para proteger OLED contra imagem retida:
-  o `useBurnInShift` existe, mas não está ligado.

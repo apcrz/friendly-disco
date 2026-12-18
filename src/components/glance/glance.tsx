@@ -13,16 +13,14 @@ import {
   formatPct,
   severityFor,
 } from "@/lib/metrics/format";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Clock } from "@/components/glance/clock";
 import { FullscreenButton } from "@/components/glance/fullscreen-button";
-import { useWakeLock } from "@/components/glance/use-screen-care";
+import {
+  useBurnInShift,
+  useWakeLock,
+} from "@/components/glance/use-screen-care";
 import { MetricChart, type Series } from "@/components/dashboard/metric-chart";
 import { NotificationFeed } from "@/components/dashboard/notification-feed";
 import { NowPlaying } from "@/components/dashboard/now-playing";
@@ -110,6 +108,8 @@ export function Glance() {
 
   // Uma tela que se apaga enquanto você olha para ela não serve como monitor.
   const wakeLock = useWakeLock();
+  // E uma que fica acesa o dia inteiro não pode deixar nada parado no lugar.
+  const shift = useBurnInShift();
 
   const topProcs = useMemo(() => {
     if (!latest || !hasTopProcs(latest.topProcs)) {
@@ -126,7 +126,7 @@ export function Glance() {
   const offline = status !== "live" || stale;
 
   return (
-    <div className="min-h-dvh px-4 py-5">
+    <div className="min-h-dvh px-4 py-5" style={shift}>
       <header className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-2">
           <Clock />

@@ -32,7 +32,7 @@ export default function GlanceLayout({
   // Não é mais `fixed inset-0`: aquilo existia para nada caber fora de uma
   // tela sem rolagem. Esta tela rola, então a altura é mínima, não teto.
   return (
-    <div className="glance dark min-h-dvh bg-black text-foreground">
+    <div className="glance dark min-h-dvh overflow-x-clip bg-black text-foreground">
       {children}
     </div>
   );
