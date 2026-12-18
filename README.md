@@ -19,6 +19,11 @@ src/components/dashboard/    gráficos
 Um único processo PowerShell serve todos os clientes abertos. Ele sobe no primeiro
 cliente e se desliga sozinho 30s depois do último sair.
 
+No sentido contrário vão só os controles de mídia: os botões fazem `POST
+/api/media`, que repassa o comando a um segundo PowerShell,
+`scripts/media-control.ps1`. Ele é separado porque o coletor não pode parar
+para ler o stdin, e se desliga após 5 minutos sem uso.
+
 ## O que é coletado
 
 | Métrica                           | Fonte                        | Cadência |
@@ -35,9 +40,10 @@ cliente e se desliga sozinho 30s depois do último sair.
 
 ## Modo celular (`/glance`)
 
-Tela separada para um aparelho deitado, apoiado e ligado o dia inteiro. Não é o
-painel de desktop espremido — o trabalho é outro: o desktop serve para
-investigar, o celular para bater o olho de longe.
+Tela separada para um celular ligado no cabo. Não é o painel de desktop
+espremido: em coluna única, mostra o que está tocando, quatro números (CPU,
+memória, disco, rede) e as notificações. Gráficos, processos e sistema ficam
+em abas, abaixo.
 
 ```bash
 pnpm build && pnpm start   # produção, não dev: HMR vaza memória em dias
@@ -68,31 +74,18 @@ com `adb reverse`. O [proxy.ts](src/proxy.ts) ainda recusa `Host` e `Origin` que
 não sejam locais, para que um site aberto no navegador do PC não alcance a API.
 Com o túnel ativo, outros apps do próprio celular também alcançam a porta.
 
-O que essa tela faz de diferente:
+### O que essa tela faz de diferente
 
-- **Sem Recharts.** Os sparklines são SVG inline. Carregar 458 KB de biblioteca
-  de gráfico para desenhar quatro linhas, e re-renderizar isso a 1Hz por dez
-  horas, é gasto de bateria sem contrapartida.
-- **Preto forçado, sem preenchimento de área.** Em OLED, pixel preto é pixel
-  desligado. Uma área preenchida sob um valor alto e estável seria um bloco
-  aceso permanente — muita luz, nenhuma informação a mais.
-- **O conteúdo passeia alguns pixels** a cada 90s. Imagem retida em OLED é dano
-  físico no painel, não algo que se conserte depois no software.
-- **Reconexão ao acordar.** Depois que a tela apaga e o Wi-Fi dorme, o SSE pode
-  ficar aberto e morto — parece conectado e nunca entrega nada. A tela reconecta
-  ao voltar a ficar visível e se marca como parada se o dado envelhecer, em vez
-  de exibir número velho como se fosse agora.
-- **Notificação nova toma a tela** por 30s e sai sozinha.
-- **Em pé empilha, deitado divide em duas colunas.** Não é a mesma tela
-  espremida — na vertical não há largura para números grandes lado a lado com
-  um feed de texto.
-- **Tudo dimensionado em `vmin` com piso e teto.** A mesma tela serve um celular
-  de 360px lido a um metro e uma TV de 1080p lida a três. Medida fixa em px
-  escolheria um dos dois. `vmin` e não `vw` porque o lado menor é o que limita,
-  em qualquer orientação.
-- **A lista manda mais itens do que cabem** e o container recorta, com
-  esmaecimento na base. É assim que ela preenche qualquer altura sem medir
-  nada: em pé entram umas nove, deitado três.
+- **Preto forçado**, independente do tema. Em OLED, pixel preto é pixel
+  desligado.
+- **Reconexão ao acordar.** Depois que a tela apaga, o SSE pode ficar aberto e
+  morto: parece conectado e nunca entrega nada. A tela reconecta ao voltar a
+  ficar visível e se marca como parada se o dado envelhecer, em vez de exibir
+  número velho como se fosse agora.
+- **Tela cheia com um toque**, pelo botão ao lado do relógio. O navegador não
+  deixa a página entrar sozinha.
+- **O feed de notificações rola por dentro**, para não empurrar as abas para
+  fora do alcance do polegar.
 
 ### Compatibilidade
 
@@ -120,6 +113,8 @@ pnpm start         # serve o build
 pnpm lint          # ESLint
 pnpm typecheck     # tsc --noEmit
 pnpm format        # Prettier --write
+pnpm phone         # túnel USB e abertura do painel no celular
+pnpm autostart     # sobe junto com o Windows (autostart:off desfaz)
 ```
 
 ## Decisões que valem saber
@@ -141,6 +136,8 @@ sequência rápida retorna 0, porque não há intervalo para calcular a taxa.
 `GlobalSystemMediaTransportControlsSessionManager` é a mesma fonte do popup de
 mídia do Windows, então funciona com qualquer player — Spotify, navegador, VLC —
 sem OAuth, sem app registrada, sem token para renovar. Custa 2-6ms por leitura.
+Os controles de play, pausa e faixa usam a mesma sessão; o player pode recusar
+um comando, e a tela mostra o motivo.
 
 **As notificações são acumuladas do lado do Node, não espelhadas.** O Windows
 remove a notificação do Centro de Ações assim que você a dispensa. O painel
@@ -174,3 +171,5 @@ as cores, revalide — não confie na aparência.
 - Só Windows. O coletor é PowerShell puro.
 - Sem persistência: o histórico é um buffer de 120s em memória e some no restart.
 - GPU sai só como modelo, sem uso — a Intel integrada não expõe contador de carga.
+- O `/glance` não desloca o conteúdo para proteger OLED contra imagem retida:
+  o `useBurnInShift` existe, mas não está ligado.
